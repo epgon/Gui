@@ -62,14 +62,20 @@ export function ModalLancamento({ pedido, opcoes, hoje, aoFechar }: { pedido: Pe
   const edicao = pedido.edicao;
   const ocorrencia = !!pedido.ocorrencia;
   const novo = !edicao && !ocorrencia;
-  const [dados, setDados] = useState<DadosLancamento>(edicao?.dados ?? pedido.inicial);
+  // Parâmetros > Lançamentos > Campos e Recursos: o que estiver desligado some do formulário.
+  const campos = useSistema().parametros.campos;
+  // Novo lançamento: a Data de Referência já vem com hoje, como sugestão (só se o campo estiver ligado).
+  const referenciaSugerida = novo && campos.dataReferencia ? hoje : "";
+  const [dados, setDados] = useState<DadosLancamento>(() => {
+    if (edicao) return edicao.dados;
+    return pedido.inicial.dataReferencia ? pedido.inicial : { ...pedido.inicial, dataReferencia: referenciaSugerida };
+  });
   const [erro, setErro] = useState("");
   const [salvando, iniciar] = useTransition();
   const [continuar, setContinuar] = useState(false);
   const [salvos, setSalvos] = useState(0);
-  const [maisInfo, setMaisInfo] = useState(!!(dados.documento || dados.dataReferencia));
-  // Parâmetros > Lançamentos > Campos e Recursos: o que estiver desligado some do formulário.
-  const campos = useSistema().parametros.campos;
+  // A sugestão sozinha não abre "Mais Informações"; um valor de verdade abre.
+  const [maisInfo, setMaisInfo] = useState(!!(dados.documento || (dados.dataReferencia && dados.dataReferencia !== referenciaSugerida)));
   const [menu, setMenu] = useState(false);
   const [sub, setSub] = useState<null | "detalhe" | "parcelas" | "observacao" | "anexos" | "tag" | "contato">(null);
   const [itemEditando, setItemEditando] = useState<ItemFormulario | null>(null);
@@ -182,7 +188,7 @@ export function ModalLancamento({ pedido, opcoes, hoje, aoFechar }: { pedido: Pe
         }
         if (continuar && novo) {
           const base = dadosVazios(opcoes, hoje, aba, dados.tipo);
-          setDados({ ...base, destino: dados.destino, data: dados.data, contaDestinoId: dados.contaDestinoId || base.contaDestinoId });
+          setDados({ ...base, destino: dados.destino, data: dados.data, contaDestinoId: dados.contaDestinoId || base.contaDestinoId, dataReferencia: referenciaSugerida });
           setArquivos([]);
           setSalvos((n) => n + 1);
           setMaisInfo(false);
