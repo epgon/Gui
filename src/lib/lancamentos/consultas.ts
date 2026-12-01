@@ -254,7 +254,8 @@ export async function listarLancamentos(f: Filtros, hoje = hojeIso()): Promise<{
         formato: "simples",
         descricao: `Fatura-${c?.nome ?? ""}`,
         // Com as compras no filtro, a linha vale o total delas; só com o pagamento (pago por outra conta), vale o pagamento.
-        valorCentavos: compras.length ? compras.reduce((s, x) => s + x.valorCentavos, 0) : pagamentos.reduce((s, x) => s + x.valorCentavos, 0),
+        // Fatura paga em parte: o que foi levado para a fatura seguinte sai daqui (senão contaria nas duas).
+        valorCentavos: compras.length ? compras.reduce((s, x) => s + x.valorCentavos, 0) + fa.saldoLevadoCentavos : pagamentos.reduce((s, x) => s + x.valorCentavos, 0),
         data: fa.dataVencimento,
         dataPagamento,
         dataCompra: null,

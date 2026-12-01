@@ -1,0 +1,3 @@
+ALTER TABLE "lancamento" ADD COLUMN "saldo_da_fatura_id" integer;--> statement-breakpoint
+ALTER TABLE "lancamento" ADD CONSTRAINT "lancamento_saldo_da_fatura_id_fatura_id_fk" FOREIGN KEY ("saldo_da_fatura_id") REFERENCES "public"."fatura"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "lancamento_saldo_da_fatura_idx" ON "lancamento" USING btree ("saldo_da_fatura_id");

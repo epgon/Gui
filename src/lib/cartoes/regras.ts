@@ -95,3 +95,17 @@ export function competenciaVizinha(competencia: string, passo: number): string {
 
 /** Valor a pagar mostrado como saída (negativo), sem virar "-0,00" quando é zero. */
 export const comoSaida = (centavos: number) => (centavos === 0 ? 0 : -centavos);
+
+/**
+ * Pagamento da fatura com o valor que você escolher:
+ * - igual ao que falta (ou vazio): pagamento integral;
+ * - menor: pagamento parcial, e o restante vai como "Saldo da fatura" para a fatura seguinte;
+ * - maior que o que falta, zero ou negativo: não pode.
+ */
+export function planoPagamentoFatura(pendenteCentavos: number, valorCentavos: number | null): { ok: true; pagoCentavos: number; restanteCentavos: number } | { ok: false; erro: string } {
+  if (pendenteCentavos <= 0) return { ok: false, erro: "Esta fatura não tem valor a pagar." };
+  const valor = valorCentavos ?? pendenteCentavos;
+  if (!Number.isInteger(valor) || valor <= 0) return { ok: false, erro: "Informe no campo **Valor do Pagamento** um valor maior que zero." };
+  if (valor > pendenteCentavos) return { ok: false, erro: "O **Valor do Pagamento** não pode ser maior que o valor a pagar da fatura." };
+  return { ok: true, pagoCentavos: valor, restanteCentavos: pendenteCentavos - valor };
+}

@@ -15,6 +15,8 @@ export type FaturaLista = FaturaResumo & {
   situacao: SituacaoFatura;
   rotulo: string;
   ultimoPagamento: string | null;
+  /** Pagamento parcial: o que faltou pagar e foi levado para a fatura seguinte. */
+  saldoLevadoCentavos: number;
 };
 
 /** Total a pagar (compras − estornos), em SQL, só das linhas que passarem no filtro. */
@@ -34,11 +36,13 @@ export async function listarFaturas(onde: SQL | undefined, hoje = hojeIso()): Pr
       dataFechamento: fatura.dataFechamento,
       dataVencimento: fatura.dataVencimento,
       situacaoGravada: fatura.situacao,
-      compras: sql<number>`(select count(*)::int from ${l} where ${l.faturaId} = ${faturaIdExterno})`,
+      // O saldo trazido da fatura anterior soma no total, mas não é compra.
+      compras: sql<number>`(select count(*)::int from ${l} where ${l.faturaId} = ${faturaIdExterno} and ${l.saldoDaFaturaId} is null)`,
       totalCentavos: sql<number>`(select ${aPagar()} from ${l} where ${l.faturaId} = ${faturaIdExterno})`,
       pendenteCentavos: sql<number>`(select ${aPagar(isNull(l.dataPagamento))} from ${l} where ${l.faturaId} = ${faturaIdExterno})`,
       pagoCentavos: sql<number>`(select coalesce(sum(abs(${l.valorCentavos})), 0) from ${l} where ${l.faturaPagaId} = ${faturaIdExterno})`,
       ultimoPagamento: sql<string | null>`(select max(${l.dataPagamento})::text from ${l} where ${l.faturaPagaId} = ${faturaIdExterno})`,
+      saldoLevadoCentavos: sql<number>`(select coalesce(sum(abs(${l.valorCentavos})), 0) from ${l} where ${l.saldoDaFaturaId} = ${faturaIdExterno})`,
     })
     .from(fatura)
     .where(onde)
@@ -50,6 +54,7 @@ export async function listarFaturas(onde: SQL | undefined, hoje = hojeIso()): Pr
       totalCentavos: Number(f.totalCentavos),
       pendenteCentavos: Number(f.pendenteCentavos),
       pagoCentavos: Number(f.pagoCentavos),
+      saldoLevadoCentavos: Number(f.saldoLevadoCentavos),
     };
     return { ...numeros, situacao: situacaoDaFatura(numeros, hoje), rotulo: rotuloCompetencia(f.competencia) };
   });
@@ -119,6 +124,7 @@ export async function carregarFatura(faturaId: number, hoje = hojeIso()) {
         parcelaNumero: l.parcelaNumero,
         parcelaTotal: l.parcelaTotal,
         pago: sql<boolean>`${l.dataPagamento} is not null`,
+        saldoDaFaturaId: l.saldoDaFaturaId,
       })
       .from(l)
       .where(eq(l.faturaId, faturaId))
@@ -150,6 +156,8 @@ export async function carregarFatura(faturaId: number, hoje = hojeIso()) {
         categoriaCor: cat?.corEfetiva ?? null,
         parcela: x.parcelaNumero && x.parcelaTotal ? `${x.parcelaNumero}/${x.parcelaTotal}` : null,
         pago: x.pago,
+        /** Saldo que veio da fatura anterior (pagamento parcial): não é compra e não pode ser movido. */
+        saldoAnterior: x.saldoDaFaturaId !== null,
       };
     }),
     pagamentos: pagamentos.map((p) => ({ ...p, valorCentavos: Math.abs(p.valorCentavos) })),

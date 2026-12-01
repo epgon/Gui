@@ -330,6 +330,11 @@ export const lancamento = pgTable(
     faturaId: integer("fatura_id").references(() => fatura.id),
     /** Pagamento de fatura (tipo "pagamento_fatura"): a fatura que este lançamento pagou. */
     faturaPagaId: integer("fatura_paga_id").references(() => fatura.id),
+    /**
+     * Saldo de fatura paga em parte (tipo "pagamento_fatura", no cartão): a fatura de onde veio o que faltou pagar.
+     * Fica na fatura seguinte, soma no total dela e não conta como despesa (as compras já contaram).
+     */
+    saldoDaFaturaId: integer("saldo_da_fatura_id").references(() => fatura.id),
     categoriaId: integer("categoria_id").references(() => categoria.id),
     formaPagamentoId: integer("forma_pagamento_id").references(() => formaPagamento.id),
     contatoId: integer("contato_id").references(() => contato.id),
@@ -363,6 +368,7 @@ export const lancamento = pgTable(
     index("lancamento_cartao_idx").on(t.cartaoId),
     index("lancamento_fatura_idx").on(t.faturaId),
     index("lancamento_fatura_paga_idx").on(t.faturaPagaId),
+    index("lancamento_saldo_da_fatura_idx").on(t.saldoDaFaturaId),
     index("lancamento_parcelamento_idx").on(t.parcelamentoId),
     index("lancamento_transferencia_idx").on(t.transferenciaId),
     index("lancamento_origem_idx").on(t.lancamentoOrigemId),

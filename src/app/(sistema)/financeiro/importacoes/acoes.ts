@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { conexaoCaiu, getDb, schema } from "@/db";
 import { registrarAuditoria, type Transacao } from "@/lib/auditoria";
@@ -658,6 +658,8 @@ export async function buscarLancamentos(id: number, linhaId: number, filtro: { t
       and(
         eCartao ? eq(l.cartaoId, imp.cartaoId!) : imp.qualquerConta ? isNotNull(l.contaId) : eq(l.contaId, imp.contaId!),
         inArray(l.tipo, [...tipos]),
+        // O saldo de uma fatura paga em parte não é compra: nunca é candidato.
+        isNull(l.saldoDaFaturaId),
         sql`${dataRef} between ${somarDias(x.data, -dias)} and ${somarDias(x.data, dias)}`,
         filtro?.mesmoValor ? sql`(abs(coalesce(${l.valorPagoCentavos}, ${l.valorCentavos})) = ${x.valorCentavos} or abs(${l.valorCentavos}) = ${x.valorCentavos})` : undefined,
         texto ? contemTexto(l.descricao, texto) : undefined,

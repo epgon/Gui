@@ -14,6 +14,32 @@ import type { Novidade } from "./tipos";
  */
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-01-pagamento-parcial-de-fatura",
+    data: "2026-12-01",
+    tipo: "novo",
+    titulo: "Pagamento parcial da fatura do cartão",
+    resumo: "Pagou só parte da fatura? O que faltou vai sozinho para a próxima fatura do cartão.",
+    texto: [
+      "Na janela da fatura, ao clicar em **Pagar fatura**, agora existe o campo **Valor do Pagamento**. Ele vem com o valor total; para pagar só uma parte, digite o valor pago. Exemplo: fatura de R$ 3.376,11 e você pagou R$ 1.500,00.",
+      "Só o valor pago sai da conta. Os R$ 1.876,11 que faltaram entram na fatura seguinte como **Saldo da fatura de nov/2026**, com o selo **Saldo anterior**. Assim o total da próxima fatura fica igual ao do banco. Esse saldo não conta como despesa de novo, porque as compras já contaram, e ele é pago junto com a próxima fatura. Os juros do rotativo vêm na fatura seguinte do banco, como uma linha comum (ex.: ENCARGOS FINANC ROTATIVO).",
+      "Na fatura paga em parte, o quadro **Pago** mostra quanto foi levado para a próxima. Em **Lançamentos**, a linha da fatura passa a valer só o que saiu da conta.",
+      "**Desfazer pagamento** apaga também o saldo levado para a fatura seguinte. Se a fatura seguinte já foi paga, desfaça o pagamento dela primeiro.",
+    ],
+    onde: { rotulo: "Cartões de Crédito", href: "/cadastros/cartoes-de-credito" },
+  },
+  {
+    id: "2026-12-01-encargos-no-dia-do-fechamento",
+    data: "2026-12-01",
+    tipo: "correcao",
+    titulo: "Fatura do BB em PDF: encargos ficam na fatura certa",
+    resumo: "Encargos, IOF e anuidade lançados pelo banco no dia do fechamento agora entram na fatura importada, e não na seguinte.",
+    texto: [
+      "O Banco do Brasil lança encargos do rotativo, IOF e anuidade no próprio dia do fechamento (ex.: **25/11 ENCARGOS FINANC ROTATIVO**). No Gui, o dia do fechamento já pertence à fatura seguinte, então essas linhas iam parar na fatura do mês seguinte e o total não batia com o PDF.",
+      "Agora, na importação da fatura em PDF, essas linhas ficam com a data da véspera do fechamento e caem na mesma fatura das outras compras. A data original aparece no detalhe da linha como **Data na fatura**.",
+    ],
+    onde: { rotulo: "Importações", href: "/financeiro/importacoes" },
+  },
+  {
     id: "2026-12-01-detalhar-linha-na-importacao",
     data: "2026-12-01",
     tipo: "melhoria",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { faturaDaCompetencia } from "@/lib/lancamentos/regras";
-import { competenciaVizinha, escolherFaturaAtual, limiteDoCartao, situacaoDaFatura, totalProximas, type FaturaResumo } from "./regras";
+import { competenciaVizinha, escolherFaturaAtual, limiteDoCartao, planoPagamentoFatura, situacaoDaFatura, totalProximas, type FaturaResumo } from "./regras";
 
 const fatura = (p: Partial<FaturaResumo> & { competencia: string }): FaturaResumo => ({
   id: 1,
@@ -73,5 +73,24 @@ describe("competência vizinha", () => {
   it("vira o ano nos dois sentidos", () => {
     expect(competenciaVizinha("2026-12-01", 1)).toBe("2027-01-01");
     expect(competenciaVizinha("2027-01-01", -1)).toBe("2026-12-01");
+  });
+});
+
+describe("pagamento parcial da fatura", () => {
+  it("sem valor ou com o valor todo, paga tudo", () => {
+    expect(planoPagamentoFatura(337611, null)).toEqual({ ok: true, pagoCentavos: 337611, restanteCentavos: 0 });
+    expect(planoPagamentoFatura(337611, 337611)).toEqual({ ok: true, pagoCentavos: 337611, restanteCentavos: 0 });
+  });
+
+  it("com valor menor, o restante vai para a fatura seguinte", () => {
+    // Fatura BB de novembro: R$ 3.376,11, pagos R$ 1.500,00.
+    expect(planoPagamentoFatura(337611, 150000)).toEqual({ ok: true, pagoCentavos: 150000, restanteCentavos: 187611 });
+  });
+
+  it("recusa zero, negativo, valor maior que o pendente e fatura sem nada a pagar", () => {
+    expect(planoPagamentoFatura(337611, 0)).toMatchObject({ ok: false });
+    expect(planoPagamentoFatura(337611, -10)).toMatchObject({ ok: false });
+    expect(planoPagamentoFatura(337611, 337612)).toMatchObject({ ok: false, erro: expect.stringMatching(/maior/) });
+    expect(planoPagamentoFatura(0, 100)).toMatchObject({ ok: false });
   });
 });
