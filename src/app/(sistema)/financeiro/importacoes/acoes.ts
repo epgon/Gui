@@ -2,7 +2,7 @@
 
 import { and, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { refresh } from "next/cache";
-import { getDb, schema } from "@/db";
+import { conexaoCaiu, getDb, schema } from "@/db";
 import { registrarAuditoria, type Transacao } from "@/lib/auditoria";
 import { falha, idValido, type Resultado } from "@/lib/cadastros/resultado";
 import { contemTexto } from "@/lib/cadastros/filtros";
@@ -42,7 +42,15 @@ type R<T = object> = Resultado & Partial<T>;
 async function executar<T extends object>(acao: (tx: Transacao) => Promise<T>): Promise<R<T>> {
   await exigirLogin();
   try {
-    const r = await getDb().transaction(acao);
+    let r: T;
+    try {
+      r = await getDb().transaction(acao);
+    } catch (e) {
+      // Conexão parada que o banco já tinha fechado: a transação não foi gravada; tenta uma vez com uma conexão nova.
+      if (!conexaoCaiu(e)) throw e;
+      console.warn("[Importações] Conexão com o banco tinha caído; repetindo a ação.");
+      r = await getDb().transaction(acao);
+    }
     refresh();
     return { ok: true, ...r };
   } catch (e) {
