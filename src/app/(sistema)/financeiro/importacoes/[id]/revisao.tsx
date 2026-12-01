@@ -437,6 +437,11 @@ function LinhaTabela({ l, imp, opcoes, somenteLeitura, ocupado, marcado, aoMarca
             </span>
           )}
           {l.campos.contatoNome && !l.campos.contatoId && <span className="rounded bg-amber-50 px-1.5 text-amber-800">Novo contato: {l.campos.contatoNome}</span>}
+          {l.campos.emAberto && (
+            <span className="rounded bg-amber-50 px-1.5 text-amber-800" title="Veio do arquivo como não paga: o lançamento nasce em aberto e não mexe no saldo">
+              Em aberto
+            </span>
+          )}
         </div>
         {l.status === "encontrado" && candidato && (
           <p className="mt-1 flex items-center gap-1 text-xs text-amber-800">

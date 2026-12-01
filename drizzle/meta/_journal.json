@@ -134,6 +134,13 @@
       "when": 1795814874004,
       "tag": "0018_destaques_listagem",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796130000000,
+      "tag": "0019_categoria_obrigacoes_fiscais",
+      "breakpoints": true
     }
   ]
 }
