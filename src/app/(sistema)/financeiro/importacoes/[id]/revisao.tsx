@@ -103,6 +103,11 @@ export function Revisao({ imp, opcoes }: { imp: DetalheImportacao; opcoes: Opcoe
     );
   };
 
+  /** Depois de escolher a categoria de uma linha: avisa quantas linhas iguais receberam a mesma. */
+  const avisarIguais = (n?: number) => {
+    if (n) setMensagem(n === 1 ? "A mesma categoria foi sugerida em mais 1 linha com esta descrição." : `A mesma categoria foi sugerida em mais ${n} linhas com esta descrição.`);
+  };
+
   const criarRegra = (l: LinhaRevisao) =>
     setRegra(
       novaRegra({
@@ -261,7 +266,8 @@ export function Revisao({ imp, opcoes }: { imp: DetalheImportacao; opcoes: Opcoe
                   ocupado={ocupado}
                   marcado={selecionados.includes(l.id)}
                   aoMarcar={() => setSelecionados(selecionados.includes(l.id) ? selecionados.filter((x) => x !== l.id) : [...selecionados, l.id])}
-                  aoMudarCategoria={(v) => rodar(() => mudarCategoria(imp.id, l.id, v))}
+                  aoMudarCategoria={(v) => rodar(() => mudarCategoria(imp.id, l.id, v), (r) => avisarIguais(r.iguais))}
+                  aoCriarRegra={() => criarRegra(l)}
                   aoAdicionar={() => rodar(() => adicionarLinhas(imp.id, [l.id]), feito(`Lançamento "${l.campos.descricao || l.descricaoOriginal}" adicionado.`))}
                   aoConciliar={() => (l.status === "encontrado" ? rodar(() => conciliarLinha(imp.id, l.id, l.candidatos[0].chave), feito("Lançamento conciliado.")) : setBuscando(l))}
                   aoDesfazer={() => rodar(() => desfazerLinhas(imp.id, [l.id]), feito("Desfeito."))}
@@ -309,7 +315,7 @@ export function Revisao({ imp, opcoes }: { imp: DetalheImportacao; opcoes: Opcoe
         </Link>
       )}
 
-      {editando && <ModalEditar key={editando.id} l={editando} imp={imp} opcoes={opcoes} aoFechar={() => setEditando(null)} />}
+      {editando && <ModalEditar key={editando.id} l={editando} imp={imp} opcoes={opcoes} aoFechar={() => setEditando(null)} aoSalvar={avisarIguais} />}
       {buscando && <ModalEncontrar key={buscando.id} l={buscando} imp={imp} aoFechar={() => setBuscando(null)} aoConciliar={() => feito("Lançamento conciliado.")()} />}
       {preencher && (
         <ModalPreencher
@@ -393,7 +399,7 @@ export function Revisao({ imp, opcoes }: { imp: DetalheImportacao; opcoes: Opcoe
   );
 }
 
-function LinhaTabela({ l, imp, opcoes, somenteLeitura, ocupado, marcado, aoMarcar, aoMudarCategoria, aoAdicionar, aoConciliar, aoDesfazer, menu }: {
+function LinhaTabela({ l, imp, opcoes, somenteLeitura, ocupado, marcado, aoMarcar, aoMudarCategoria, aoCriarRegra, aoAdicionar, aoConciliar, aoDesfazer, menu }: {
   l: LinhaRevisao;
   imp: DetalheImportacao;
   opcoes: Opcoes;
@@ -402,6 +408,7 @@ function LinhaTabela({ l, imp, opcoes, somenteLeitura, ocupado, marcado, aoMarca
   marcado: boolean;
   aoMarcar: () => void;
   aoMudarCategoria: (v: string) => void;
+  aoCriarRegra: () => void;
   aoAdicionar: () => void;
   aoConciliar: () => void;
   aoDesfazer: () => void;
@@ -444,11 +451,21 @@ function LinhaTabela({ l, imp, opcoes, somenteLeitura, ocupado, marcado, aoMarca
               <Wand2 className="h-3 w-3" /> {l.regra.nome}
             </span>
           )}
-          {l.campos.origemCategoria === "historico" && (
-            <span className="inline-flex items-center gap-1 rounded bg-blue-50 px-1.5 text-receita" title="Mesma categoria da última vez que esta descrição foi importada">
-              <Sparkles className="h-3 w-3" /> Sugerida pelo histórico
-            </span>
-          )}
+          {l.campos.origemCategoria === "historico" &&
+            (!somenteLeitura ? (
+              <button
+                type="button"
+                onClick={aoCriarRegra}
+                className="inline-flex items-center gap-1 rounded bg-blue-50 px-1.5 text-receita hover:underline"
+                title="Categoria usada da última vez nesta descrição (ou numa bem parecida). Pode trocar à vontade. Clique para transformar em regra permanente."
+              >
+                <Sparkles className="h-3 w-3" /> Sugerida pelo histórico
+              </button>
+            ) : (
+              <span className="inline-flex items-center gap-1 rounded bg-blue-50 px-1.5 text-receita" title="Categoria usada da última vez nesta descrição (ou numa bem parecida)">
+                <Sparkles className="h-3 w-3" /> Sugerida pelo histórico
+              </span>
+            ))}
           {l.campos.contatoNome && !l.campos.contatoId && <span className="rounded bg-amber-50 px-1.5 text-amber-800">Novo contato: {l.campos.contatoNome}</span>}
           {l.campos.emAberto && (
             <span className="rounded bg-amber-50 px-1.5 text-amber-800" title="Veio do arquivo como não paga: o lançamento nasce em aberto e não mexe no saldo">
@@ -521,7 +538,7 @@ function LinhaTabela({ l, imp, opcoes, somenteLeitura, ocupado, marcado, aoMarca
 }
 
 /** Editar Registro: o que a linha vai ter quando virar lançamento. */
-function ModalEditar({ l, imp, opcoes, aoFechar }: { l: LinhaRevisao; imp: DetalheImportacao; opcoes: Opcoes; aoFechar: () => void }) {
+function ModalEditar({ l, imp, opcoes, aoFechar, aoSalvar }: { l: LinhaRevisao; imp: DetalheImportacao; opcoes: Opcoes; aoFechar: () => void; aoSalvar: (iguais?: number) => void }) {
   const { erro, ocupado, rodar } = useAcao();
   const [c, setC] = useState<CamposLinha>({ ...l.campos, descricao: l.campos.descricao || l.descricaoOriginal, tagIds: l.campos.tagIds ?? [] });
   const mudar = <K extends keyof CamposLinha>(k: K, v: CamposLinha[K]) => setC((x) => ({ ...x, [k]: v }));
@@ -536,7 +553,10 @@ function ModalEditar({ l, imp, opcoes, aoFechar }: { l: LinhaRevisao; imp: Detal
           <Botao variante="fantasma" onClick={aoFechar}>
             Voltar
           </Botao>
-          <Botao carregando={ocupado} onClick={() => rodar(() => editarLinha(imp.id, l.id, c), aoFechar)}>
+          <Botao carregando={ocupado} onClick={() => rodar(() => editarLinha(imp.id, l.id, c), (r) => {
+                aoFechar();
+                aoSalvar(r.iguais);
+              })}>
             Salvar
           </Botao>
         </>

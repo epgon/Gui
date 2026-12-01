@@ -14,6 +14,20 @@ import type { Novidade } from "./tipos";
  */
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-01-categoria-sugerida-pelo-historico",
+    data: "2026-12-01",
+    tipo: "melhoria",
+    titulo: "Importação já sugere a categoria que você usou da última vez",
+    resumo: "Na revisão da importação, compras que você já categorizou antes vêm com a categoria preenchida.",
+    texto: [
+      "Na **Revisão e conciliação** da importação (extrato ou fatura do cartão), quando a descrição de uma linha é igual ou bem parecida com um lançamento que você já categorizou, a **Categoria** já vem preenchida com a última que você usou, com o selo **Sugerida pelo histórico**. Exemplo: categorizou **BAR DO LINO ATIBAIA** como Restaurantes e Padaria uma vez, e na próxima fatura ele já vem assim.",
+      "O Gui reconhece a mesma compra mesmo com pequenas diferenças: maiúsculas e acentos, **PARC 02/06**, códigos que mudam a cada compra e prefixos de pagamento como IFD, MP ou 99Food antes do nome da loja. Se a cidade mudar (mesma farmácia em outra cidade), ele também sugere.",
+      "Ao escolher a categoria de uma linha, as outras linhas com a mesma descrição na mesma importação recebem a mesma categoria. Você pode trocar a qualquer momento: o que você escolhe nunca é substituído, e as **regras** continuam valendo antes do histórico.",
+      "Quer que valha sempre? Clique no selo **Sugerida pelo histórico** para criar uma **regra** permanente com essa categoria.",
+    ],
+    onde: { rotulo: "Importações", href: "/financeiro/importacoes" },
+  },
+  {
     id: "2026-12-01-parcelas-na-importacao-da-fatura",
     data: "2026-12-01",
     tipo: "melhoria",
