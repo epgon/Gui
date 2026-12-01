@@ -51,8 +51,10 @@ export function useAcao() {
         const r = await acao();
         if (!r.ok) setErro(r.erro ?? "Não foi possível concluir agora.");
         else depois?.(r);
-      } catch {
-        setErro("Não foi possível concluir agora. Confira sua conexão e tente de novo.");
+      } catch (e) {
+        console.error("[Importações]", e);
+        const motivo = e instanceof Error && e.message ? ` (${e.message.slice(0, 300)})` : "";
+        setErro(`Não foi possível concluir agora. Confira sua conexão e tente de novo.${motivo}`);
       }
     });
   return { erro, setErro, ocupado, rodar };

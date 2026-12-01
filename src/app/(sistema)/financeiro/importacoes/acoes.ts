@@ -47,8 +47,18 @@ async function executar<T extends object>(acao: (tx: Transacao) => Promise<T>): 
     return { ok: true, ...r };
   } catch (e) {
     if (e instanceof ErroImportacao || e instanceof ErroValidacao || e instanceof ErroArquivo) return falha(e.message);
-    throw e;
+    // Erro inesperado (banco, servidor): registra nos logs e mostra o motivo técnico, em vez de uma mensagem genérica.
+    console.error("[Importações] Erro inesperado:", e);
+    return falha(`Erro inesperado ao processar a importação: ${detalheErro(e)}. Tente de novo; se repetir, envie esta mensagem ao suporte.`);
   }
+}
+
+/** Motivo técnico curto de um erro inesperado (mensagem e código do banco, quando houver). */
+function detalheErro(e: unknown): string {
+  const erroPg = e as { message?: string; code?: string; detail?: string; cause?: { message?: string; code?: string; detail?: string } };
+  const base = erroPg?.cause?.message ? erroPg.cause : erroPg;
+  const partes = [base?.message ?? String(e), base?.code ? `código ${base.code}` : "", (base?.detail ?? "").slice(0, 150)].filter(Boolean);
+  return partes.join(" · ").replace(/\s+/g, " ").slice(0, 400);
 }
 
 const lerId = (x: unknown) => {
