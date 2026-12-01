@@ -7,10 +7,13 @@ export type FiltroSituacao = "" | "nao_realizado" | "realizado" | "a_vencer" | "
 
 export type OperadorFiltro = "" | "dif";
 
+/** Valor do filtro "Conta ou Cartão" que mostra só as contas financeiras: dos cartões, só a linha da fatura. */
+export const SOMENTE_CONTAS = "contas";
+
 export type Filtros = {
   mes: string; // "2026-11"
   aba: Aba;
-  destino: string; // "", "conta:3" ou "cartao:2"
+  destino: string; // "", "contas" (Somente contas), "conta:3" ou "cartao:2"
   situacao: FiltroSituacao;
   busca: string;
   detalhar: boolean;

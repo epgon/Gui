@@ -11,7 +11,7 @@ import { mesDe, situacaoDe, somarDias, valorComSinal, type Situacao } from "./re
 import { valorComSinalSql, valorRealizadoSql } from "./sql";
 import { filtrarAvancado, lerFiltrosAvancados } from "@/lib/listagem/avancado";
 import { CAMPOS_LANCAMENTOS_BASE, LEITORES_LANCAMENTOS } from "./avancado";
-import type { Aba, Filtros, FiltroSituacao, LinhaLista, OperadorFiltro, Opcoes, Resumo } from "./tipos";
+import { SOMENTE_CONTAS, type Aba, type Filtros, type FiltroSituacao, type LinhaLista, type OperadorFiltro, type Opcoes, type Resumo } from "./tipos";
 
 const { lancamento: l, contaFinanceira: conta, cartaoCredito: cartao, banco, categoria, contato, formaPagamento: forma, tag, lancamentoTag, lancamentoItem, anexo, fatura, divida } = schema;
 
@@ -28,7 +28,7 @@ export function lerFiltros(sp: ParametrosBusca, hoje = hojeIso()): Filtros {
   return {
     mes: /^\d{4}-(0[1-9]|1[0-2])$/.test(mes) ? mes : hoje.slice(0, 7),
     aba: (["receitas", "despesas", "transferencias", "recorrentes"].includes(aba) ? aba : "todos") as Aba,
-    destino: /^(conta|cartao):\d+$/.test(destino) ? destino : "",
+    destino: /^(conta|cartao):\d+$/.test(destino) || destino === SOMENTE_CONTAS ? destino : "",
     situacao: (["nao_realizado", "realizado", "a_vencer", "vencido"].includes(situacao) ? situacao : "") as FiltroSituacao,
     busca: parametro(sp, "busca").slice(0, 100),
     detalhar: parametro(sp, "detalhar") === "1",
@@ -71,6 +71,8 @@ export async function listarLancamentos(f: Filtros, hoje = hojeIso()): Promise<{
   const mes = mesDe(f.mes);
   const cartaoFiltro = f.destino.startsWith("cartao:") ? Number(f.destino.slice(7)) : null;
   const contaFiltro = f.destino.startsWith("conta:") ? Number(f.destino.slice(6)) : null;
+  // "Somente contas": as compras do cartão não aparecem soltas, só a linha da fatura.
+  const somenteContas = f.destino === SOMENTE_CONTAS;
 
   // Filtros de conteúdo: com algum deles ligado, as compras do cartão aparecem separadas.
   const filtrosConteudo: SQL[] = [];
@@ -94,14 +96,18 @@ export async function listarLancamentos(f: Filtros, hoje = hojeIso()): Promise<{
     filtrosConteudo.push(f.tagOp === "dif" ? sql`not ${tem}` : tem);
   }
   const avancados = lerFiltrosAvancados(f.avancado, CAMPOS_LANCAMENTOS_BASE);
-  const agruparFaturas = cartaoFiltro === null && filtrosConteudo.length === 0 && avancados.length === 0;
+  const semFiltros = filtrosConteudo.length === 0 && avancados.length === 0;
+  const agruparFaturas = cartaoFiltro === null && (semFiltros || somenteContas);
 
   const escopo =
     cartaoFiltro !== null
       ? eq(l.cartaoId, cartaoFiltro)
       : contaFiltro !== null
         ? or(eq(l.contaId, contaFiltro), sql`${l.cartaoId} in (select ${cartao.id} from ${cartao} where ${cartao.contaPagamentoId} = ${contaFiltro})`)
-        : undefined;
+        : somenteContas && !semFiltros
+          ? // Com filtros, a fatura entra pelo pagamento gravado na conta (as compras ficam de fora).
+            isNull(l.cartaoId)
+          : undefined;
 
   const linhasDb = await db
     .select({
@@ -285,7 +291,8 @@ export async function listarLancamentos(f: Filtros, hoje = hojeIso()): Promise<{
   const ctx = await carregarContexto(db, hoje);
   const pendMes = pendentes(ctx, mes.fim, mes.inicio);
   if (pendMes.length) {
-    const previstos = await linhasPrevistas(pendMes, f, { cartaoFiltro, contaFiltro, ctx, arvore, hoje });
+    let previstos = await linhasPrevistas(pendMes, f, { cartaoFiltro, contaFiltro, ctx, arvore, hoje });
+    if (somenteContas) previstos = semFiltros ? juntarNasFaturas(previstos, linhas, hoje) : previstos.filter((p) => !p.eCartao);
     if (previstos.length) {
       linhas = [...linhas, ...previstos];
       linhas.sort((a, b) => a.data.localeCompare(b.data) || (a.id ?? Number.MAX_SAFE_INTEGER) - (b.id ?? Number.MAX_SAFE_INTEGER));
@@ -340,6 +347,57 @@ export async function listarLancamentos(f: Filtros, hoje = hojeIso()): Promise<{
   }
 
   return { linhas, resumo: { receitas, despesas, total: receitas - despesas, saldoAnterior, saldoPrevisto, saldoAtual } };
+}
+
+/**
+ * "Somente contas": as compras previstas de cartão (recorrentes ainda não gravados) entram na linha da fatura
+ * do mesmo cartão e vencimento; sem fatura no mês, nasce uma linha de fatura só com elas. Devolve o que sobrou (as das contas).
+ */
+function juntarNasFaturas(previstos: LinhaLista[], linhas: LinhaLista[], hoje: string): LinhaLista[] {
+  const sobra: LinhaLista[] = [];
+  for (const p of previstos) {
+    if (!p.eCartao) {
+      sobra.push(p);
+      continue;
+    }
+    const fa = linhas.find((x) => x.id === null && x.previsto === null && x.cartaoId === p.cartaoId && x.data === p.data);
+    if (fa) {
+      fa.compras = [...fa.compras, p];
+      fa.valorCentavos += p.valorCentavos;
+      continue;
+    }
+    sobra.push({
+      ...p,
+      chave: `pf${p.cartaoId}-${p.data}`,
+      faturaSituacao: "aberta",
+      tipo: "pagamento_fatura",
+      formato: "simples",
+      descricao: `Fatura-${p.contaOuCartao}`,
+      dataCompra: null,
+      situacao: situacaoDe(p.data, null, hoje),
+      categoria: null,
+      categoriaCor: null,
+      contato: null,
+      forma: null,
+      tags: [],
+      recorrenciaId: null,
+      previsto: null,
+      realizarAutomaticamente: false,
+      observacao: false,
+      itens: [],
+      compras: [p],
+    });
+  }
+  // Mais de uma compra prevista para a mesma fatura nova: junta numa linha só.
+  const unicas = new Map<string, LinhaLista>();
+  for (const x of sobra) {
+    const ja = unicas.get(x.chave);
+    if (ja) {
+      ja.compras = [...ja.compras, ...x.compras];
+      ja.valorCentavos += x.valorCentavos;
+    } else unicas.set(x.chave, x);
+  }
+  return [...unicas.values()];
 }
 
 type Arvore = Map<number, ReturnType<typeof montarArvore>[number]>;

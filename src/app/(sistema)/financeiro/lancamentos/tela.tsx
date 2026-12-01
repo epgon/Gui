@@ -15,7 +15,7 @@ import { TextoComDestaque } from "@/components/ui/campo";
 import { Chave } from "@/components/ui/chave";
 import { FaixaErro } from "@/components/ui/faixa-erro";
 import { cn } from "@/lib/cn";
-import type { Filtros, LinhaLista, Opcoes, Resumo } from "@/lib/lancamentos/tipos";
+import { SOMENTE_CONTAS, type Filtros, type LinhaLista, type Opcoes, type Resumo } from "@/lib/lancamentos/tipos";
 import type { PreferenciaListagem } from "@/lib/listagem/telas";
 import { CabecalhoLinhas, LinhaComFilhos, ValorOculto, visualDe } from "./linhas";
 import { alvoDe, useAcoesLista } from "./use-acoes-lista";
@@ -118,7 +118,8 @@ export function TelaLancamentos({ linhas, total, pagina, saldos, preferencia, re
   const temSaldo = resumo.saldoAnterior !== null;
 
   const visual = visualDe(preferencia, hoje, temSaldo ? saldos : {});
-  const escopo = destinoAtual?.rotulo ?? "Todos";
+  const somenteContas = filtros.destino === SOMENTE_CONTAS;
+  const escopo = destinoAtual?.rotulo ?? (somenteContas ? "Somente contas" : "Todos");
   const paginas = preferencia.semPaginacao ? 1 : Math.max(1, Math.ceil(total / preferencia.porPagina));
   const primeiro = total === 0 ? 0 : (pagina - 1) * preferencia.porPagina + 1;
   const ultimo = preferencia.semPaginacao ? total : Math.min(total, pagina * preferencia.porPagina);
@@ -222,8 +223,9 @@ export function TelaLancamentos({ linhas, total, pagina, saldos, preferencia, re
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
             <span className="flex items-center gap-2">
               {destinoAtual ? <IconeBanco codigo={destinoAtual.bancoCodigo} nome={destinoAtual.bancoNome ?? "Outro"} className="h-5! w-5! text-[8px]!" /> : <Wallet className="h-5 w-5 text-gray-400" />}
-              <SeletorTexto rotulo="Conta ou Cartão" texto={destinoAtual?.rotulo ?? "Conta ou Cartão"} valor={filtros.destino} aoMudar={(v) => ir({ destino: v })}>
+              <SeletorTexto rotulo="Conta ou Cartão" texto={destinoAtual?.rotulo ?? (somenteContas ? "Somente contas" : "Conta ou Cartão")} valor={filtros.destino} aoMudar={(v) => ir({ destino: v })}>
                 <option value="">Todas as contas e cartões</option>
+                <option value={SOMENTE_CONTAS}>Somente contas financeiras</option>
                 {(["Contas", "Cartões"] as const).map((g) => {
                   const itens = opcoes.destinos.filter((d) => d.grupo === g && (d.ativo || d.valor === filtros.destino));
                   return itens.length ? (
