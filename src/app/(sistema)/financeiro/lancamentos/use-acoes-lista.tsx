@@ -40,7 +40,7 @@ export function useAcoesLista({ opcoes, hoje, destino, abrirNovo }: {
     const inicial = dadosVazios(opcoes, hoje, aba, tipo);
     if (data) inicial.data = data;
     // Filtrando por conta ou cartão, o novo lançamento já nasce nela.
-    if (destino && (aba !== "transferencia" || destino.startsWith("conta:"))) inicial.destino = destino;
+    if (destino.includes(":") && (aba !== "transferencia" || destino.startsWith("conta:"))) inicial.destino = destino;
     if (aba === "transferencia") inicial.contaDestinoId = opcoes.destinos.find((d) => d.grupo === "Contas" && d.ativo && d.valor !== inicial.destino)?.valor.slice(6) ?? "";
     return { chave, inicial };
   };
