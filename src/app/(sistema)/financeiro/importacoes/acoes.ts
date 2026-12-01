@@ -12,11 +12,11 @@ import { formatarCentavos } from "@/lib/dinheiro";
 import { aplicarConfiguracao, conferirConfiguracao } from "@/lib/importacao/csv";
 import { lerFaturaBb } from "@/lib/importacao/fatura-bb";
 import { ErroArquivo, lerOfx } from "@/lib/importacao/ofx";
-import { CAMPOS_CONDICAO, OPERADORES } from "@/lib/importacao/regras";
+import { CAMPOS_CONDICAO, OPERADORES, datasParcelasSeguintes, lerParcela, type ParcelaFatura } from "@/lib/importacao/regras";
 import { ErroImportacao, erro, gravarLinhas, processarLinhas, type Importacao, type LinhaImportacao } from "@/lib/importacao/servidor";
 import type { CamposLinha, Candidato, Condicao, ConfiguracaoCsv, DadosDestino, DadosRegra } from "@/lib/importacao/tipos";
-import { inserirLancamento } from "@/lib/lancamentos/gravacao";
-import { somarDias } from "@/lib/lancamentos/regras";
+import { inserirLancamento, type LinhaLancamento } from "@/lib/lancamentos/gravacao";
+import { somarDias, somarMeses } from "@/lib/lancamentos/regras";
 import { conferirOcorrencia, gravarOcorrencia } from "@/lib/recorrentes/servidor";
 import { ErroValidacao } from "@/lib/recorrentes/validacao";
 import { exigirLogin } from "@/lib/sessao";
@@ -34,6 +34,7 @@ const {
   formaPagamento,
   tag,
   transferencia,
+  parcelamento,
 } = schema;
 const TELA = "Importações";
 
@@ -264,9 +265,56 @@ async function adicionar(tx: Transacao, imp: Importacao, x: LinhaImportacao) {
     formaPagamentoId,
     origem: "importacao" as const,
   };
+  // Compra parcelada no cartão ("PARC 02/06"): vira um parcelamento, com as parcelas seguintes já nas próximas faturas.
+  const parcela = imp.cartaoId && x.tipo === "despesa" ? lerParcela(x.descricao) : null;
+  if (parcela && parcela.numero < parcela.total) return adicionarParcelada(tx, imp, x, base, tagIds, parcela);
   const novo = await inserirLancamento(tx, base, tagIds, []);
   await tx.update(linha).set({ status: "adicionado", lancamentoId: novo.id, conciliacaoAntes: null }).where(eq(linha.id, x.id));
   await registrarAuditoria(tx, { tela: TELA, entidade: "Lançamento", entidadeId: novo.id, acao: "cadastrou", descricao: `o Lançamento ${novo.descricao} (importação)`, dados: { ...base, tagIds, importacaoId: imp.id, linha: x.numeroLinha } });
+  return novo.id;
+}
+
+/** "25/10/2026" -> "2026-10-25". */
+const isoDeBr = (t: string | undefined) => {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(t ?? "");
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : null;
+};
+
+/**
+ * Adiciona a parcela da fatura como parte de um parcelamento (como em Lançamentos > Parcelar, com "Iniciar na Parcela"):
+ * esta parcela fica nesta fatura e as seguintes, com o mesmo valor, nas próximas. Quando a próxima fatura for importada,
+ * a parcela dela é encontrada e conciliada com a que já está lá, sem criar outra.
+ */
+async function adicionarParcelada(tx: Transacao, imp: Importacao, x: LinhaImportacao, base: LinhaLancamento, tagIds: number[], parcela: ParcelaFatura) {
+  const [c] = await tx.select({ diaFechamento: cartao.diaFechamento, diaVencimento: cartao.diaVencimento }).from(cartao).where(eq(cartao.id, imp.cartaoId!));
+  const bruto = (x.dadosBrutos ?? {}) as Record<string, string>;
+  const dataCompra = isoDeBr(bruto["Data da compra"]) ?? (parcela.numero > 1 ? somarMeses(x.data, 1 - parcela.numero) : x.data);
+  const seguintes = datasParcelasSeguintes({ numero: parcela.numero, total: parcela.total, dataParcela: x.data, dataCompra, diaFechamento: c.diaFechamento, diaVencimento: c.diaVencimento });
+  // A descrição editada na revisão vale para todas as parcelas; o "PARC 02/06" vira "2/6" no fim.
+  const descricaoBase = (lerParcela(base.descricao)?.descricaoBase ?? base.descricao).slice(0, 110);
+  const descricaoDa = (n: number) => `${descricaoBase} ${n}/${parcela.total}`;
+  const quantidade = parcela.total - parcela.numero + 1;
+  const [grupo] = await tx
+    .insert(parcelamento)
+    .values({ descricaoBase, valorTotalCentavos: x.valorCentavos * quantidade, quantidade: parcela.total, periodicidade: "mensal", iniciarNaParcela: parcela.numero, dividirValor: false, incluirParcelaNaDescricao: true })
+    .returning();
+  const comum = { ...base, parcelamentoId: grupo.id, parcelaTotal: parcela.total };
+  const novo = await inserirLancamento(tx, { ...comum, descricao: descricaoDa(parcela.numero), parcelaNumero: parcela.numero }, tagIds, []);
+  const criados: number[] = [];
+  for (const s of seguintes) {
+    const futura = await inserirLancamento(tx, { ...comum, descricao: descricaoDa(s.numero), parcelaNumero: s.numero, dataVencimento: s.data, dataCompra: s.data }, tagIds, []);
+    criados.push(futura.id);
+  }
+  // As parcelas seguintes ficam guardadas na linha para o Desfazer apagar todas.
+  await tx.update(linha).set({ status: "adicionado", lancamentoId: novo.id, conciliacaoAntes: { criados } }).where(eq(linha.id, x.id));
+  await registrarAuditoria(tx, {
+    tela: TELA,
+    entidade: "Lançamento",
+    entidadeId: novo.id,
+    acao: "cadastrou",
+    descricao: `o Lançamento parcelado ${descricaoBase} (parcelas ${parcela.numero} a ${parcela.total} de ${parcela.total}, importação)`,
+    dados: { ...comum, tagIds, importacaoId: imp.id, linha: x.numeroLinha, parcelas: [{ numero: parcela.numero, data: x.data }, ...seguintes] },
+  });
   return novo.id;
 }
 
@@ -341,11 +389,29 @@ async function conciliarCom(tx: Transacao, imp: Importacao, x: LinhaImportacao, 
 async function desfazer(tx: Transacao, imp: Importacao, x: LinhaImportacao) {
   if (x.status === "adicionado" && x.lancamentoId) {
     const [lanc] = await tx.select().from(l).where(eq(l.id, x.lancamentoId)).for("update");
+    // Compra parcelada: as parcelas seguintes que a importação criou saem junto.
+    const criadosIds = ((x.conciliacaoAntes ?? {}) as Antes).criados ?? [];
+    const seguintes = criadosIds.length ? await tx.select().from(l).where(inArray(l.id, criadosIds)).for("update") : [];
+    if (seguintes.some((s) => s.dataPagamento)) erro(`Uma parcela seguinte da ${rotuloLinha(x)} já foi paga junto com a fatura. Desfaça antes o pagamento da fatura.`);
+    if (seguintes.length) {
+      const [usada] = await tx
+        .select({ id: linha.id })
+        .from(linha)
+        .innerJoin(importacao, eq(importacao.id, linha.importacaoId))
+        .where(and(inArray(linha.lancamentoId, seguintes.map((s) => s.id)), inArray(linha.status, ["adicionado", "conciliado"]), ne(importacao.situacao, "cancelada")))
+        .limit(1);
+      if (usada) erro(`Uma parcela seguinte da ${rotuloLinha(x)} já foi conciliada em outra importação. Desfaça antes aquela conciliação.`);
+    }
     if (lanc) {
       if (lanc.cartaoId && lanc.dataPagamento) erro(`A compra da ${rotuloLinha(x)} já foi paga junto com a fatura. Desfaça antes o pagamento da fatura.`);
       await registrarAuditoria(tx, { tela: TELA, entidade: "Lançamento", entidadeId: lanc.id, acao: "excluiu", descricao: `o Lançamento ${lanc.descricao} (desfeito na importação)`, dados: lanc });
       await tx.delete(l).where(eq(l.id, lanc.id));
     }
+    for (const s of seguintes) {
+      await registrarAuditoria(tx, { tela: TELA, entidade: "Lançamento", entidadeId: s.id, acao: "excluiu", descricao: `o Lançamento ${s.descricao} (desfeito na importação)`, dados: s });
+      await tx.delete(l).where(eq(l.id, s.id));
+    }
+    if (lanc?.parcelamentoId) await tx.execute(sql`delete from ${parcelamento} p where p.id = ${lanc.parcelamentoId} and not exists (select 1 from ${l} where ${l.parcelamentoId} = p.id)`);
   } else if (x.status === "conciliado") {
     const antes = (x.conciliacaoAntes ?? {}) as Antes;
     if (antes.criados?.length) {

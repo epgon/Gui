@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { aplicarConfiguracao, detectarSeparador, lerCsv, lerDataCsv, lerEmAberto, sugerirConfiguracao } from "./csv";
 import { lerOfx } from "./ofx";
-import { chaveDuplicidade, conciliar, condicaoAtende, regraQueAtende } from "./regras";
+import { chaveDuplicidade, conciliar, condicaoAtende, datasParcelasSeguintes, lerParcela, regraQueAtende } from "./regras";
 import { decodificar, lerNumero, normalizar } from "./texto";
 import type { Candidato, RegraAplicavel } from "./tipos";
 
@@ -264,4 +264,28 @@ describe("conciliação", () => {
       chaveDuplicidade({ fitid: null, data: "2026-11-10", valorCentavos: 500, tipo: "despesa", descricao: "PADARIA PAO" }),
     );
   });
+});
+
+describe("compras parceladas da fatura", () => {
+  it("lê a parcela da descrição e tira o PARC do nome", () => {
+    expect(lerParcela("EBN*BOOKING C PARC 02/06 Sao Paulo")).toEqual({ numero: 2, total: 6, descricaoBase: "EBN*BOOKING C Sao Paulo" });
+    expect(lerParcela("AMAZON* parc 3/12")).toEqual({ numero: 3, total: 12, descricaoBase: "AMAZON*" });
+    expect(lerParcela("PADARIA")).toBeNull();
+    expect(lerParcela("LOJA PARC 07/06")).toBeNull();
+    expect(lerParcela("LOJA PARC 01/01")).toBeNull();
+  });
+
+  it("data as parcelas seguintes do jeito que a fatura vai trazê-las", () => {
+    // Cartão fecha dia 26 e vence dia 5. Compra em 25/10, parcela 2 em 25/11 (fatura que fecha em 26/11).
+    expect(datasParcelasSeguintes({ numero: 2, total: 6, dataParcela: "2026-11-25", dataCompra: "2026-10-25", diaFechamento: 26, diaVencimento: 5 })).toEqual([
+      { numero: 3, data: "2026-12-25" },
+      { numero: 4, data: "2027-01-25" },
+      { numero: 5, data: "2027-02-25" },
+      { numero: 6, data: "2027-03-25" },
+    ]);
+    // Compra em 30/09, fechamento dia 25: cada parcela fica no dia anterior ao fechamento da sua fatura.
+    expect(datasParcelasSeguintes({ numero: 3, total: 4, dataParcela: "2026-11-24", dataCompra: "2026-09-30", diaFechamento: 25, diaVencimento: 5 })).toEqual([{ numero: 4, data: "2026-12-24" }]);
+    expect(datasParcelasSeguintes({ numero: 6, total: 6, dataParcela: "2026-11-24", dataCompra: "2026-06-24", diaFechamento: 25, diaVencimento: 5 })).toEqual([]);
+  });
+
 });

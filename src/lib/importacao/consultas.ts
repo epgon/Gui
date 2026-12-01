@@ -3,8 +3,14 @@ import { asc, desc, eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { idValido } from "@/lib/cadastros/resultado";
 import { lerCsv, sugerirConfiguracao } from "./csv";
+import { lerParcela } from "./regras";
 import { totaisPorStatus } from "./servidor";
 import type { CamposLinha, Candidato, Condicao, ConfiguracaoCsv, LinhaRevisao, PreencherRegra } from "./tipos";
+
+const parcelaDa = (descricao: string) => {
+  const p = lerParcela(descricao);
+  return p ? { numero: p.numero, total: p.total } : null;
+};
 
 const { importacao, importacaoLinha: linha, mapeamentoCsv, regraImportacao, contaFinanceira: conta, cartaoCredito: cartao, banco, lancamento: l } = schema;
 
@@ -146,6 +152,7 @@ export async function carregarImportacao(id: number) {
     lancamento: x.lancamentoId ? { id: x.lancamentoId, descricao: lancamentoDescricao ?? "" } : null,
     regra: x.regraId ? { id: x.regraId, nome: regraNome ?? "" } : null,
     bruto: x.dadosBrutos as Record<string, string>,
+    parcela: imp.cartaoId !== null ? parcelaDa(x.descricao) : null,
   }));
 
   return {
