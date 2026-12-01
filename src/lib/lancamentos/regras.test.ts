@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calcularPagamento, faturaDaCompra, gerarParcelas, mesDe, situacaoDe, somarMeses, somarPeriodo, totalDetalhado, valorComSinal } from "./regras";
+import { calcularPagamento, faturaDaCompra, gerarParcelas, mesDe, saldosAcumulados, situacaoDe, somarMeses, somarPeriodo, totalDetalhado, valorComSinal } from "./regras";
 
 describe("parcelas", () => {
   const base = {
@@ -117,5 +117,19 @@ describe("pagamento parcial", () => {
 
   it("pagar a mais é juros ou multa, sem restante", () => {
     expect(calcularPagamento(10000, 10250, true)).toEqual({ tipo: "acrescimo", valorCentavos: 10250, diferencaCentavos: 250 });
+  });
+});
+
+describe("saldo acumulado", () => {
+  const linhas = [
+    { chave: "a", valorCentavos: 10000 },
+    { chave: "b", valorCentavos: -2500 },
+    { chave: "c", valorCentavos: -1000 },
+  ];
+  it("acumula o saldo a partir do saldo anterior", () => {
+    expect(saldosAcumulados(linhas, 5000)).toEqual({ a: 15000, b: 12500, c: 11500 });
+  });
+  it("sem saldo anterior (cartão) não tem saldo", () => {
+    expect(saldosAcumulados(linhas, null)).toEqual({ a: null, b: null, c: null });
   });
 });

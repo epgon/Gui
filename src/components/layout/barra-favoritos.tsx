@@ -34,6 +34,7 @@ const ICONES: Record<string, React.ComponentType<{ className?: string }>> = {
   "/gestao/dividas/negociacoes": Handshake,
   "/relatorios/fluxo-de-caixa": BarChart3,
   "/relatorios/saldo-detalhado": BarChart3,
+  "/relatorios/extrato": BarChart3,
   "/cadastros/contas-financeiras": Landmark,
   "/cadastros/cartoes-de-credito": CreditCard,
   "/cadastros/categorias": FolderTree,

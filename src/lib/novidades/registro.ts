@@ -14,6 +14,19 @@ import type { Novidade } from "./tipos";
  */
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-01-relatorio-extrato",
+    data: "2026-12-01",
+    tipo: "novo",
+    titulo: "Novo relatório: Extrato",
+    resumo: "Veja uma conta como no extrato do banco: saldo anterior, saldo linha a linha, saldo atual e os lançamentos futuros.",
+    texto: [
+      "Em **Relatórios > Extrato**, escolha a conta (ou **Todas as contas**) e o período e clique na lupa. Aparece o **Saldo anterior**, cada lançamento pago ou recebido em ordem de data com o **Saldo** depois dele, o **Total do período** (entradas e saídas) e o **Saldo Atual**.",
+      "Logo abaixo, em **Lançamentos futuros / previstos**, ficam os vencidos ainda não pagos, o que vai vencer até o fim do período, as parcelas e os recorrentes previstos, com o saldo continuando linha a linha até o **Saldo projetado**. A fatura do cartão aparece numa linha só, como em Lançamentos.",
+      "Os pagos entram pela data e pelo valor do pagamento, como no banco, então o **Saldo Atual** deve bater com o extrato da sua conta. O botão **Imprimir** gera o PDF e exporta para Excel e CSV.",
+    ],
+    onde: { rotulo: "Extrato", href: "/relatorios/extrato" },
+  },
+  {
     id: "2026-12-01-detalhar-linha-na-importacao",
     data: "2026-12-01",
     tipo: "melhoria",

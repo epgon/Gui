@@ -37,6 +37,7 @@ const ICONE_TELA: Record<string, LucideIcon> = {
   "/gestao/dividas": HandCoins,
   "/relatorios/fluxo-de-caixa": BarChart3,
   "/relatorios/saldo-detalhado": Scale,
+  "/relatorios/extrato": ReceiptText,
   "/cadastros/contas-financeiras": Wallet,
   "/cadastros/cartoes-de-credito": CreditCard,
   "/cadastros/categorias": FolderTree,

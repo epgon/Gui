@@ -58,7 +58,7 @@ const passaAba = (aba: Aba, x: LinhaLista) => {
 };
 
 /** Ids das contas que entram no saldo (filtro por conta, ou todas as marcadas "Considerar nos saldos"). */
-async function contasDoSaldo(destino: string): Promise<number[] | null> {
+export async function contasDoSaldo(destino: string): Promise<number[] | null> {
   if (destino.startsWith("cartao:")) return null;
   if (destino.startsWith("conta:")) return [Number(destino.slice(6))];
   const linhas = await getDb().select({ id: conta.id }).from(conta).where(eq(conta.considerarNosSaldos, true));
@@ -190,6 +190,7 @@ export async function listarLancamentos(f: Filtros, hoje = hojeIso()): Promise<{
       bancoCodigo: x.bancoCodigo,
       bancoNome: x.bancoNome,
       eCartao: x.cartaoId !== null,
+      contaId: x.contaId,
       cartaoId: x.cartaoId,
       categoria: cat ? rotuloCategoria(cat) : null,
       categoriaCor: cat?.corEfetiva ?? null,
@@ -247,6 +248,7 @@ export async function listarLancamentos(f: Filtros, hoje = hojeIso()): Promise<{
       linhas.push({
         ...(compras[0] ?? pagamentos[0]),
         chave: `f${fa.id}`,
+        contaId: null,
         id: null,
         faturaId: fa.id,
         faturaSituacao: fa.situacao,
@@ -460,6 +462,7 @@ async function linhasPrevistas(
         bancoCodigo: lugar?.bancoCodigo ?? null,
         bancoNome: lugar?.bancoNome ?? null,
         eCartao: perna.cartaoId !== null,
+        contaId: perna.contaId,
         cartaoId: perna.cartaoId,
         categoria: cat ? rotuloCategoria(cat) : null,
         categoriaCor: cat?.corEfetiva ?? null,
