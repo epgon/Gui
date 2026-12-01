@@ -163,7 +163,7 @@ function Gerais({ p }: { p: Parametros }) {
 }
 
 function Lancamentos({ p }: { p: Parametros }) {
-  const [d, setD] = useState({ previsaoRecorrenteDias: p.previsaoRecorrenteDias, pagamentoParcial: p.pagamentoParcial, campos: p.campos });
+  const [d, setD] = useState({ previsaoRecorrenteDias: p.previsaoRecorrenteDias, pagamentoParcial: p.pagamentoParcial, sugerirDataReferencia: p.sugerirDataReferencia, campos: p.campos });
   const s = useSalvar();
   const campo = (k: keyof Parametros["campos"], v: boolean) => {
     setD((x) => ({ ...x, campos: { ...x.campos, [k]: v } }));
@@ -196,6 +196,17 @@ function Lancamentos({ p }: { p: Parametros }) {
         />
         <p className="pt-4 pb-1 text-xs font-semibold uppercase tracking-wide text-gray-400">Campos e Recursos do lançamento</p>
         <LinhaChave titulo="Data de Referência" texto="Mês a que a conta se refere, além do vencimento e do pagamento." ligada={d.campos.dataReferencia} aoMudar={(v) => campo("dataReferencia", v)} />
+        {d.campos.dataReferencia && (
+          <LinhaChave
+            titulo="Sugerir data atual na Data de Referência"
+            texto="Em um novo lançamento, a Data de Referência já vem preenchida com a data de hoje. Você pode mudar ou apagar antes de salvar."
+            ligada={d.sugerirDataReferencia}
+            aoMudar={(v) => {
+              setD((x) => ({ ...x, sugerirDataReferencia: v }));
+              s.marcarMudanca();
+            }}
+          />
+        )}
         <LinhaChave titulo="Documento" texto="Número da nota, boleto ou recibo." ligada={d.campos.documento} aoMudar={(v) => campo("documento", v)} />
         <LinhaChave titulo="Observação" texto="Texto livre de até 1000 caracteres em cada lançamento." ligada={d.campos.observacao} aoMudar={(v) => campo("observacao", v)} />
         <LinhaChave titulo="Anexos" texto="Imagens e PDFs anexados ao lançamento." ligada={d.campos.anexos} aoMudar={(v) => campo("anexos", v)} />

@@ -43,12 +43,14 @@ export async function salvarParametrosGerais(entrada: DadosGerais): Promise<Resu
 export type DadosLancamentos = {
   previsaoRecorrenteDias: number;
   pagamentoParcial: boolean;
+  sugerirDataReferencia: boolean;
   campos: { dataReferencia: boolean; documento: boolean; observacao: boolean; anexos: boolean };
 };
 
 const lancamentos = z.object({
   previsaoRecorrenteDias: z.number().refine((v) => (OPCOES_PREVISAO as readonly number[]).includes(v), "Escolha uma opção em **Previsão Recorrente**."),
   pagamentoParcial: z.boolean(),
+  sugerirDataReferencia: z.boolean(),
   campos: z.object({ dataReferencia: z.boolean(), documento: z.boolean(), observacao: z.boolean(), anexos: z.boolean() }),
 });
 
@@ -62,6 +64,7 @@ export async function salvarParametrosLancamentos(entrada: DadosLancamentos): Pr
     await gravarConfiguracao(tx, "previsao_recorrente_dias", d.previsaoRecorrenteDias, { tela: TELA, descricao: `a Previsão Recorrente para ${d.previsaoRecorrenteDias} dias` });
     await gravarConfiguracao(tx, "pagamento_parcial.ativo", d.pagamentoParcial, { tela: TELA, descricao: `o Pagamento Parcial (${sn(d.pagamentoParcial)})` });
     await gravarConfiguracao(tx, "campos.data_referencia", d.campos.dataReferencia, { tela: TELA, descricao: `o campo Data de Referência (${sn(d.campos.dataReferencia)})` });
+    await gravarConfiguracao(tx, "lancamentos.sugerir_data_referencia", d.sugerirDataReferencia, { tela: TELA, descricao: `a sugestão de data atual na Data de Referência (${sn(d.sugerirDataReferencia)})` });
     await gravarConfiguracao(tx, "campos.documento", d.campos.documento, { tela: TELA, descricao: `o campo Documento (${sn(d.campos.documento)})` });
     await gravarConfiguracao(tx, "campos.observacao", d.campos.observacao, { tela: TELA, descricao: `a Observação (${sn(d.campos.observacao)})` });
     await gravarConfiguracao(tx, "campos.anexos", d.campos.anexos, { tela: TELA, descricao: `os Anexos (${sn(d.campos.anexos)})` });

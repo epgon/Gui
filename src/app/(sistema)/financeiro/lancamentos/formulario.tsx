@@ -63,9 +63,9 @@ export function ModalLancamento({ pedido, opcoes, hoje, aoFechar }: { pedido: Pe
   const ocorrencia = !!pedido.ocorrencia;
   const novo = !edicao && !ocorrencia;
   // Parâmetros > Lançamentos > Campos e Recursos: o que estiver desligado some do formulário.
-  const campos = useSistema().parametros.campos;
-  // Novo lançamento: a Data de Referência já vem com hoje, como sugestão (só se o campo estiver ligado).
-  const referenciaSugerida = novo && campos.dataReferencia ? hoje : "";
+  const { campos, sugerirDataReferencia } = useSistema().parametros;
+  // Novo lançamento: a Data de Referência já vem com hoje, se a sugestão e o campo estiverem ligados.
+  const referenciaSugerida = novo && campos.dataReferencia && sugerirDataReferencia ? hoje : "";
   const [dados, setDados] = useState<DadosLancamento>(() => {
     if (edicao) return edicao.dados;
     return pedido.inicial.dataReferencia ? pedido.inicial : { ...pedido.inicial, dataReferencia: referenciaSugerida };
