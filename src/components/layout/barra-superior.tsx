@@ -11,7 +11,7 @@ import { IconeNotificacao, useMarcarLidas } from "./notificacoes";
 import { LogoGui } from "./logo-gui";
 
 /** Barra verde do topo: logo, menus e, à direita, notificações, configurações e usuário. */
-export function BarraSuperior({ nomeUsuario, emailUsuario, sair, titulo, ocultas, notificacoes }: {
+export function BarraSuperior({ nomeUsuario, emailUsuario, sair, titulo, ocultas, notificacoes, contadores = {} }: {
   nomeUsuario: string;
   emailUsuario: string;
   sair: () => Promise<void>;
@@ -21,6 +21,8 @@ export function BarraSuperior({ nomeUsuario, emailUsuario, sair, titulo, ocultas
   ocultas: string[];
   /** Avisos ainda não lidos. */
   notificacoes: Notificacao[];
+  /** Números ao lado de itens do menu (ex.: novidades ainda não vistas), por endereço. */
+  contadores?: Record<string, number>;
 }) {
   const caminho = usePathname();
   const menuPrincipal = menuVisivel(ocultas);
@@ -56,6 +58,7 @@ export function BarraSuperior({ nomeUsuario, emailUsuario, sair, titulo, ocultas
         <nav className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto" aria-label="Menu principal">
           {menuPrincipal.map((grupo) => {
             const ativo = grupo.itens.some((i) => caminho.startsWith(i.href));
+            const pendentes = grupo.itens.reduce((t, i) => t + (contadores[i.href] ?? 0), 0);
             return (
               <div key={grupo.titulo} className="relative">
                 <button
@@ -68,6 +71,7 @@ export function BarraSuperior({ nomeUsuario, emailUsuario, sair, titulo, ocultas
                   )}
                 >
                   {grupo.titulo}
+                  {pendentes > 0 && <span className="h-2 w-2 rounded-full bg-amarelo-borda" aria-label={`${pendentes} novidade${pendentes > 1 ? "s" : ""}`} />}
                   <ChevronDown className="h-3.5 w-3.5 opacity-80" />
                 </button>
               </div>
@@ -101,7 +105,7 @@ export function BarraSuperior({ nomeUsuario, emailUsuario, sair, titulo, ocultas
 
       {menuPrincipal.map((grupo) =>
         aberto === grupo.titulo ? (
-          <PainelMenu key={grupo.titulo} titulo={grupo.titulo} itens={grupo.itens} esquerda={menu?.esquerda} />
+          <PainelMenu key={grupo.titulo} titulo={grupo.titulo} itens={grupo.itens} esquerda={menu?.esquerda} contadores={contadores} />
         ) : null,
       )}
       {aberto === "config" && <PainelMenu titulo="Configurações" itens={MENU_CONFIGURACOES} alinharDireita />}
@@ -166,9 +170,10 @@ export function BarraSuperior({ nomeUsuario, emailUsuario, sair, titulo, ocultas
   );
 }
 
-function PainelMenu({ titulo, itens, esquerda, alinharDireita }: {
+function PainelMenu({ titulo, itens, esquerda, alinharDireita, contadores = {} }: {
   titulo: string;
   itens: ItemMenu[];
+  contadores?: Record<string, number>;
   esquerda?: number;
   alinharDireita?: boolean;
 }) {
@@ -187,7 +192,14 @@ function PainelMenu({ titulo, itens, esquerda, alinharDireita }: {
         {itens.map((item) => (
           <li key={item.href}>
             <Link href={item.href} className="block rounded-lg px-2 py-2 hover:bg-verde-claro">
-              <span className="block text-sm font-semibold text-verde">{item.titulo}</span>
+              <span className="flex items-center gap-2 text-sm font-semibold text-verde">
+                {item.titulo}
+                {(contadores[item.href] ?? 0) > 0 && (
+                  <span className="rounded-full bg-despesa px-1.5 text-[11px] leading-4 text-white" title="Ainda não vistas">
+                    {contadores[item.href]}
+                  </span>
+                )}
+              </span>
               {item.descricao && <span className="block text-xs text-gray-500">{item.descricao}</span>}
             </Link>
           </li>

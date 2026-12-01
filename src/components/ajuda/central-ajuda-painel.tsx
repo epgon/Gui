@@ -2,7 +2,7 @@
 
 import {
   ArrowUpRight, BadgeDollarSign, Banknote, Bell, CalendarDays, ChartNoAxesCombined, ChevronRight, CircleCheckBig, Clock, CreditCard, FileInput, FolderOpen, FolderTree,
-  HandCoins, History, LayoutDashboard, LockKeyhole, PiggyBank, ReceiptText, Scale, Search, Settings, SlidersHorizontal, Tags, ToggleRight, UserRound, Users, Wallet, BarChart3, FileText, type LucideIcon,
+  HandCoins, History, LayoutDashboard, LockKeyhole, PiggyBank, ReceiptText, Scale, Search, Settings, SlidersHorizontal, Sparkles, Tags, ToggleRight, UserRound, Users, Wallet, BarChart3, FileText, type LucideIcon,
 } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { Fragment, useMemo, useState } from "react";
@@ -45,6 +45,7 @@ const ICONE_TELA: Record<string, LucideIcon> = {
   "/cadastros/tags": Tags,
   "/administracao/meus-dados": UserRound,
   "/administracao/auditoria": History,
+  "/administracao/novidades": Sparkles,
   "/configuracoes/parametros": SlidersHorizontal,
   "/configuracoes/recursos": ToggleRight,
 };
