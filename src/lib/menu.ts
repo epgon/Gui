@@ -27,6 +27,7 @@ export const MENU_PRINCIPAL: GrupoMenu[] = [
     itens: [
       { titulo: "Fluxo de Caixa", href: "/relatorios/fluxo-de-caixa", fase: 8, descricao: "Entradas, saídas e saldo por período." },
       { titulo: "Saldo Detalhado", href: "/relatorios/saldo-detalhado", fase: 8, descricao: "Totais por dia, mês, categoria, conta e mais." },
+      { titulo: "Extrato", href: "/relatorios/extrato", fase: 8, descricao: "Como o extrato do banco: saldo anterior, saldo linha a linha, saldo atual e futuros." },
     ],
   },
   {

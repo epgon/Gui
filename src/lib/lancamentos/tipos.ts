@@ -56,6 +56,8 @@ export type LinhaLista = {
   bancoCodigo: string | null;
   bancoNome: string | null;
   eCartao: boolean;
+  /** Conta do lançamento (null no cartão e na linha da fatura). */
+  contaId?: number | null;
   cartaoId: number | null;
   categoria: string | null;
   categoriaCor: string | null;

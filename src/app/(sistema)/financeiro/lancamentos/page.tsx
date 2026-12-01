@@ -6,7 +6,7 @@ import { carregarOpcoes, lerFiltros, listarLancamentos } from "@/lib/lancamentos
 import { camposLancamentos, LEITORES_ORDENACAO_LANCAMENTOS } from "@/lib/lancamentos/avancado";
 import { ordenarPorVarios } from "@/lib/listagem/avancado";
 import { lerPreferencia, paginar } from "@/lib/listagem/servidor";
-import { mesDe } from "@/lib/lancamentos/regras";
+import { mesDe, saldosAcumulados } from "@/lib/lancamentos/regras";
 import { realizarAutomaticos } from "@/lib/recorrentes/servidor";
 import { TelaLancamentos } from "./tela";
 
@@ -22,12 +22,7 @@ export default async function PaginaLancamentos({ searchParams }: { searchParams
   const [{ linhas: doMes, resumo }, opcoes, pref] = await Promise.all([listarLancamentos(f, hoje), carregarOpcoes(), lerPreferencia("lancamentos")]);
   // Ordem das Configurações da Listagem (padrão: por data); o Saldo Acumulado segue a ordem exibida.
   const ordenadas = ordenarPorVarios(doMes, pref.ordenacao.map((o) => ({ leitor: LEITORES_ORDENACAO_LANCAMENTOS[o.campo], direcao: o.direcao })));
-  const saldos: Record<string, number | null> = {};
-  let corrido = resumo.saldoAnterior;
-  for (const l of ordenadas) {
-    corrido = corrido === null ? null : corrido + l.valorCentavos;
-    saldos[l.chave] = corrido;
-  }
+  const saldos = saldosAcumulados(ordenadas, resumo.saldoAnterior);
   const { linhas, total, pagina } = paginar(ordenadas, Number(parametro(sp, "pagina")) || 1, pref.porPagina, pref.semPaginacao);
   const todas = { valor: "", rotulo: "Todas" };
   const mantidos = { mes: f.mes, aba: f.aba === "todos" ? "" : f.aba, destino: f.destino, situacao: f.situacao, busca: f.busca, detalhar: f.detalhar ? "1" : "" };

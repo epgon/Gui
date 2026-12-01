@@ -8,6 +8,7 @@ import { lerParametros, lerRecursos } from "@/lib/parametros/servidor";
 import { lerImpressoesSalvas } from "@/lib/exportacao/impressoes";
 import { lerAgrupamento, lerPeriodicidade } from "@/lib/relatorios/regras";
 import { tabelaFluxoDeCaixa, tabelaSaldoDetalhado } from "@/lib/relatorios/relatorios";
+import { tabelaExtrato } from "@/lib/relatorios/extrato";
 
 export const runtime = "nodejs";
 
@@ -42,6 +43,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ tela: st
   try {
     if (tela === "fluxo-de-caixa") {
       tabela = await tabelaFluxoDeCaixa(sp, lerPeriodicidade(sp) ?? "mensal", hoje);
+    } else if (tela === "extrato") {
+      tabela = await tabelaExtrato(sp, hoje);
     } else if (tela === "saldo-detalhado") {
       tabela = await tabelaSaldoDetalhado(sp, lerAgrupamento(sp) ?? "categoria", hoje);
     } else if (LISTAS[tela]) {

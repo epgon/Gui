@@ -255,3 +255,17 @@ export function camposDoRestante<T extends { descricao: string; documento: strin
     origem: "manual" as const,
   };
 }
+
+/**
+ * Saldo Acumulado linha a linha, na ordem recebida, a partir do Saldo Anterior.
+ * Sem saldo anterior (filtrando cartão), todas as linhas ficam sem saldo (null).
+ */
+export function saldosAcumulados<T extends { chave: string; valorCentavos: number }>(linhas: T[], saldoAnterior: number | null): Record<string, number | null> {
+  const saldos: Record<string, number | null> = {};
+  let corrido = saldoAnterior;
+  for (const x of linhas) {
+    corrido = corrido === null ? null : corrido + x.valorCentavos;
+    saldos[x.chave] = corrido;
+  }
+  return saldos;
+}
