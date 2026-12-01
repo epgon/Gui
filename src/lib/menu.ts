@@ -45,6 +45,7 @@ export const MENU_PRINCIPAL: GrupoMenu[] = [
     itens: [
       { titulo: "Meus Dados", href: "/administracao/meus-dados", fase: 4, descricao: "Seu perfil, senha e tempo de sessão." },
       { titulo: "Auditoria", href: "/administracao/auditoria", fase: 11, descricao: "Histórico de tudo o que foi cadastrado, alterado ou excluído." },
+      { titulo: "Novidades do Sistema", href: "/administracao/novidades", fase: 14, descricao: "O que mudou no Gui: telas novas, melhorias e correções." },
     ],
   },
 ];

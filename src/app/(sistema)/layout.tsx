@@ -6,6 +6,8 @@ import { ProvedorPainel } from "@/components/layout/provedor-painel";
 import { ProvedorSistema } from "@/components/layout/provedor-sistema";
 import { CHAVE_FAVORITOS, lerFavoritosDe } from "@/lib/favoritos";
 import { calcularNotificacoes } from "@/lib/notificacoes/servidor";
+import { NOVIDADES } from "@/lib/novidades/registro";
+import { CHAVE_VISTAS, contarNaoVistas, lerVistasDe } from "@/lib/novidades/tipos";
 import { lerConfiguracoes } from "@/lib/parametros/servidor";
 import { lerParametrosDe, lerRecursosDe, telasOcultas } from "@/lib/parametros/tipos";
 
@@ -24,6 +26,7 @@ export default async function LayoutSistema({ children }: { children: React.Reac
   const recursos = lerRecursosDe(config);
   const favoritos = lerFavoritosDe(config[CHAVE_FAVORITOS]);
   const ocultas = telasOcultas(recursos);
+  const novidadesNaoVistas = contarNaoVistas(NOVIDADES, lerVistasDe(config[CHAVE_VISTAS]));
   // Os avisos nunca podem derrubar a tela: se algo falhar, o sino só fica vazio.
   const notificacoes = await calcularNotificacoes().catch((e): Awaited<ReturnType<typeof calcularNotificacoes>> => {
     console.error("Erro ao calcular as notificações", e);
@@ -41,6 +44,7 @@ export default async function LayoutSistema({ children }: { children: React.Reac
             titulo={parametros.titulo}
             ocultas={ocultas}
             notificacoes={notificacoes.lista.filter((n) => !notificacoes.lidas.includes(n.id))}
+            contadores={{ "/administracao/novidades": novidadesNaoVistas }}
           />
           <div className="flex flex-1">
             <BarraFavoritos favoritos={favoritos.filter((f) => !ocultas.includes(f))} />

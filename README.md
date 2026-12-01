@@ -149,6 +149,12 @@ Fases prontas:
   na Visão Geral do sistema (escondível). Limites e regras ligam/desligam em **Configurações > Parâmetros > Consultor Gui**. Avisos antes
   de confirmar: taxa alta no cadastro, renegociação mais cara ou que não cabe na sobra, e uso da reserva acima do recomendado.
 
+- **Novidades do Sistema**: **Administração > Novidades do Sistema** lista o que mudou no Gui, das mais recentes para as mais antigas,
+  com o selo **Novo**, **Melhoria** ou **Correção** e filtro por tipo. Clicar no item abre um texto curto explicando a mudança e o link
+  para a tela. As que ainda não foram abertas têm uma bolinha laranja e o menu Administração mostra quantas faltam (**Marcar todas como
+  vistas** limpa de uma vez; as vistas ficam em `configuracao`, chave `novidades.vistas`, fora da auditoria). Os itens são dados no código
+  (`src/lib/novidades/registro.ts`), não um cadastro: veja a regra em "Regras do projeto".
+
 - **Fase D6 (Gestão de Dívidas: Consultor com IA, opcional)**: o Consultor Gui ganha um **chat livre com uma IA externa**, **desligado por
   padrão**. Sem ele (ou se ele cair), tudo continua igual: perguntas prontas e alertas calculados pelo Gui. Liga-se em
   **Configurações > Recursos > Consultor com IA** (com aviso de privacidade antes de ligar) e configura-se em
@@ -364,6 +370,12 @@ npm run dev             # abre em http://localhost:3000
 
 ## Regras do projeto
 
+- **Toda mudança visível ganha uma Novidade**: cada PR que muda algo que o usuário vê acrescenta **um item no topo** de
+  `src/lib/novidades/registro.ts`. Ele aparece em **Administração > Novidades do Sistema** e conta no menu como "não vista".
+  Campos: `id` (`AAAA-MM-DD-assunto`, nunca muda), `data` (dia do merge, horário de Brasília), `tipo` (`novo`, `melhoria` ou
+  `correcao`), `titulo` curto, `resumo` de uma frase, `texto` (1 a 4 parágrafos em linguagem de usuário, **negrito** para telas e
+  botões), `onde` (link para a tela, opcional) e `pr` (opcional). O teste `registro.test.ts` confere o formato. Mudanças só internas
+  (refatoração, testes, documentação) não precisam de item.
 - **Dinheiro em centavos inteiros**: R$ 83,37 é guardado como `8337`. Nada de casas decimais no banco.
 - **Datas sem hora** para vencimento, pagamento etc.; fuso `America/Sao_Paulo`.
 - **Cadastros não são apagados**, são inativados (campo `ativo`).

@@ -13,6 +13,7 @@ import {
   Repeat,
   ScrollText,
   Settings,
+  Sparkles,
   Star,
   Tag,
   UserRound,
@@ -41,6 +42,7 @@ const ICONES: Record<string, React.ComponentType<{ className?: string }>> = {
   "/cadastros/tags": Tag,
   "/administracao/meus-dados": UserRound,
   "/administracao/auditoria": ScrollText,
+  "/administracao/novidades": Sparkles,
 };
 
 /** Barra estreita da esquerda: Visão Geral e as telas marcadas com a estrela. */
