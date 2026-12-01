@@ -2,7 +2,7 @@
  * Regras automáticas da importação ("Ignorar registro" ou "Preencher automaticamente"),
  * conciliação e checagem de duplicidade. Sem banco de dados: têm testes em importacao.test.ts.
  */
-import { somarDias } from "@/lib/lancamentos/regras";
+import { faturaDaCompetencia, faturaDaCompra, somarDias, somarMeses } from "@/lib/lancamentos/regras";
 import { lerNumero, normalizar } from "./texto";
 import type { Candidato, CampoCondicao, Condicao, OperadorCondicao, RegraAplicavel, StatusLinha } from "./tipos";
 
@@ -140,4 +140,44 @@ export function janela(datas: string[], toleranciaDias: number): { de: string; a
 /** Chave de duplicidade: o FITID do OFX; no CSV (sem FITID), data + valor + tipo + descrição. */
 export function chaveDuplicidade(t: { fitid: string | null; data: string; valorCentavos: number; tipo: string; descricao: string }): string {
   return t.fitid ? `f:${t.fitid}` : `c:${t.data}|${t.valorCentavos}|${t.tipo}|${normalizar(t.descricao)}`;
+}
+
+/** Parcela de compra parcelada no cartão ("PARC 02/06"), lida da descrição da fatura. */
+export type ParcelaFatura = { numero: number; total: number; descricaoBase: string };
+
+/** "EBN*BOOKING C PARC 02/06 Sao Paulo" -> parcela 2 de 6, descrição "EBN*BOOKING C Sao Paulo". null se não for parcela. */
+export function lerParcela(descricao: string): ParcelaFatura | null {
+  const m = /\bPARC\s+(\d{1,2})\/(\d{1,2})\b/i.exec(descricao ?? "");
+  if (!m) return null;
+  const numero = Number(m[1]);
+  const total = Number(m[2]);
+  if (total < 2 || numero < 1 || numero > total) return null;
+  const descricaoBase = descricao.replace(m[0], " ").replace(/\s+/g, " ").trim() || descricao.trim();
+  return { numero, total, descricaoBase };
+}
+
+/**
+ * Datas das parcelas seguintes de uma compra parcelada da fatura, do mesmo jeito que o leitor da fatura data cada parcela:
+ * data da compra + (parcela - 1) meses; se passar do fechamento da fatura daquela parcela, fica no dia anterior ao fechamento.
+ * Assim, quando a parcela seguinte chegar na próxima fatura, ela cai na mesma data e é conciliada com a prevista.
+ */
+export function datasParcelasSeguintes(p: {
+  numero: number;
+  total: number;
+  /** Data da parcela nesta fatura (já levada para o mês dela). */
+  dataParcela: string;
+  /** Data da compra original. */
+  dataCompra: string;
+  diaFechamento: number;
+  diaVencimento: number;
+}): { numero: number; data: string }[] {
+  const atual = faturaDaCompra(p.dataParcela, p.diaFechamento, p.diaVencimento);
+  const datas: { numero: number; data: string }[] = [];
+  for (let numero = p.numero + 1; numero <= p.total; numero++) {
+    const { dataFechamento } = faturaDaCompetencia(somarMeses(atual.competencia, numero - p.numero), p.diaFechamento, p.diaVencimento);
+    let data = somarMeses(p.dataCompra, numero - 1);
+    if (data >= dataFechamento) data = somarDias(dataFechamento, -1);
+    datas.push({ numero, data });
+  }
+  return datas;
 }

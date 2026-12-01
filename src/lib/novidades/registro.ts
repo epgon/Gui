@@ -14,6 +14,20 @@ import type { Novidade } from "./tipos";
  */
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-01-parcelas-na-importacao-da-fatura",
+    data: "2026-12-01",
+    tipo: "melhoria",
+    titulo: "Compras parceladas na importação da fatura",
+    resumo: "Ao importar a fatura do cartão, uma parcela como \"PARC 02/06\" já cria as parcelas seguintes nas próximas faturas.",
+    texto: [
+      "Na revisão da **Importação** de uma fatura de cartão, as compras parceladas agora mostram o selo **Parcela 2/6** (por exemplo).",
+      "Ao clicar em **Adicionar** (ou em **Concluir importação**), a compra vira um lançamento parcelado: a parcela desta fatura entra normalmente e as seguintes (3 a 6) já ficam previstas nas próximas faturas, com o mesmo valor. Assim elas aparecem nas faturas futuras e no fluxo de caixa.",
+      "Quando você importar a fatura do mês seguinte, a parcela 3/6 é **Encontrada** e conciliada com a que já estava lá, sem criar outra. Se você já tinha cadastrado a compra parcelada à mão, nada muda: a parcela é conciliada como antes.",
+      "**Desfazer** na linha apaga também as parcelas seguintes criadas por ela.",
+    ],
+    onde: { rotulo: "Importações", href: "/financeiro/importacoes" },
+  },
+  {
     id: "2026-12-01-cursor-de-mao-nos-botoes",
     data: "2026-12-01",
     tipo: "correcao",

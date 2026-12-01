@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { dataNoAno, eFaturaBb, lerFaturaBb } from "./fatura-bb";
+import { datasParcelasSeguintes } from "./regras";
 
 // Texto como sai de pdf.ts (colunas separadas por tabulação), com dados fictícios.
 const FATURA = [
@@ -86,6 +87,14 @@ describe("fatura do cartão do Banco do Brasil (PDF)", () => {
     expect(t.find((x) => x.descricao.startsWith("LOJA Y"))!.data).toBe("2026-11-24");
     // Primeira parcela fica com a data da compra.
     expect(t.find((x) => x.descricao.startsWith("SHOPEE"))!.data).toBe("2026-11-02");
+  });
+
+  it("a parcela seguinte, na próxima fatura, cai na data em que o sistema já a deixou prevista", () => {
+    const shopee = lerFaturaBb(FATURA).transacoes.find((t) => t.descricao.startsWith("SHOPEE"))!;
+    const previstas = datasParcelasSeguintes({ numero: 1, total: 12, dataParcela: shopee.data, dataCompra: shopee.data, diaFechamento: 25, diaVencimento: 5 });
+    const proximaFatura = FATURA.replace("Fatura fechada em\t25/11/2026", "Fatura fechada em\t25/12/2026").replace("SHOPEE PARC 01/12", "SHOPEE PARC 02/12");
+    const seguinte = lerFaturaBb(proximaFatura).transacoes.find((t) => t.descricao.startsWith("SHOPEE"))!;
+    expect(seguinte.data).toBe(previstas[0].data);
   });
 
   it("avisa quando a soma não bate com o total", () => {
