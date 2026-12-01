@@ -47,6 +47,42 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/*
+ * Cursor de mão em tudo que é clicável. O Tailwind v4 deixa os botões com a seta
+ * (cursor: default), então a regra vale aqui para o sistema inteiro. Fica na camada
+ * "base" para que classes como cursor-help, cursor-grab ou cursor-not-allowed
+ * continuem mandando quando um componente precisar de outro cursor.
+ */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [type="button"]:not(:disabled),
+  [type="submit"]:not(:disabled),
+  [type="reset"]:not(:disabled),
+  [type="checkbox"]:not(:disabled),
+  [type="radio"]:not(:disabled),
+  [type="file"]:not(:disabled),
+  ::file-selector-button,
+  select:not(:disabled),
+  summary,
+  label:has(input:is([type="checkbox"], [type="radio"], [type="file"]):not(:disabled)),
+  a[href],
+  [role="menuitem"]:not([aria-disabled="true"]),
+  [role="option"]:not([aria-disabled="true"]),
+  [role="tab"]:not([aria-disabled="true"]),
+  [role="switch"]:not([aria-disabled="true"]),
+  [role="checkbox"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  [role="button"][aria-disabled="true"],
+  input:disabled,
+  select:disabled {
+    cursor: not-allowed;
+  }
+}
+
 /* Imprimir/PDF do Simulador de Dívidas: só a área de resultados sai no papel. */
 @media print {
   body.imprimindo-simulacao * {

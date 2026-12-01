@@ -14,6 +14,18 @@ import type { Novidade } from "./tipos";
  */
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-01-cursor-de-mao-nos-botoes",
+    data: "2026-12-01",
+    tipo: "correcao",
+    titulo: "Mãozinha do mouse em botões e links",
+    resumo: "Ao passar o mouse por um botão, a seta agora vira a mãozinha, em todas as telas.",
+    texto: [
+      "Em vários botões, como **Enviar e continuar** na **Nova Importação**, a seta do mouse não mudava para a mãozinha ao passar por cima, e parecia que o botão não era clicável.",
+      "Agora botões, links, caixas de marcar, listas de seleção e itens de menu mostram a mãozinha em todo o sistema. Botões desativados continuam com o sinal de bloqueado.",
+    ],
+    onde: { rotulo: "Importações", href: "/financeiro/importacoes" },
+  },
+  {
     id: "2026-12-01-novidades-do-sistema",
     data: "2026-12-01",
     tipo: "novo",
