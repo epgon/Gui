@@ -149,4 +149,6 @@ export type LinhaRevisao = {
   lancamento: { id: number; descricao: string } | null;
   regra: { id: number; nome: string } | null;
   bruto: Record<string, string>;
+  /** Compra parcelada no cartão ("PARC 02/06" na descrição). */
+  parcela: { numero: number; total: number } | null;
 };

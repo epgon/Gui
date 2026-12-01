@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Ban, CheckCheck, CheckCircle2, Copy, Link2, ListChecks, PencilLine, Plus, RefreshCw, RotateCcw, Search, Sparkles, Wand2 } from "lucide-react";
+import { ArrowLeft, Ban, CheckCheck, CheckCircle2, Copy, Layers, Link2, ListChecks, PencilLine, Plus, RefreshCw, RotateCcw, Search, Sparkles, Wand2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -426,6 +426,19 @@ function LinhaTabela({ l, imp, opcoes, somenteLeitura, ocupado, marcado, aoMarca
         {descricao !== l.descricaoOriginal && <p className="text-xs text-gray-400">No banco: {l.descricaoOriginal}</p>}
         <div className="mt-0.5 flex flex-wrap gap-1.5 text-xs">
           {l.duplicada && <span className="rounded bg-gray-200 px-1.5 text-gray-600">Já importada antes</span>}
+          {l.parcela && (
+            <span
+              className="inline-flex items-center gap-1 rounded bg-blue-50 px-1.5 text-receita"
+              title={
+                l.parcela.numero < l.parcela.total
+                  ? `Compra parcelada. Ao adicionar, as parcelas ${l.parcela.numero + 1} a ${l.parcela.total} já entram nas próximas faturas e são conciliadas quando chegarem.`
+                  : "Última parcela de uma compra parcelada."
+              }
+            >
+              <Layers className="h-3 w-3" /> Parcela {l.parcela.numero}/{l.parcela.total}
+              {l.status === "novo" && l.parcela.numero < l.parcela.total && ` · cria as parcelas ${l.parcela.numero + 1} a ${l.parcela.total}`}
+            </span>
+          )}
           {l.regra && (
             <span className="inline-flex items-center gap-1 rounded bg-verde-claro px-1.5 text-verde" title="Regra aplicada">
               <Wand2 className="h-3 w-3" /> {l.regra.nome}
