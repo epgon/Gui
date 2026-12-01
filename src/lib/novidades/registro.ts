@@ -14,6 +14,20 @@ import type { Novidade } from "./tipos";
  */
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-01-detalhar-linha-na-importacao",
+    data: "2026-12-01",
+    tipo: "melhoria",
+    titulo: "Importação: detalhe uma linha em várias categorias",
+    resumo: "Uma compra com itens de categorias diferentes pode ser dividida na própria revisão da importação.",
+    texto: [
+      "Na **Revisão e conciliação**, abra o menu de três pontos da linha e escolha **Detalhar em categorias** (ou clique em **Dividir em categorias…** embaixo da categoria). Exemplo: a compra da Amazon de R$ 33,38 foi um mouse pad (Informática) e uma bolsa de presente (outra categoria).",
+      "Informe valor, categoria e, se quiser, uma descrição para cada item. O sistema mostra o **Restante** e só deixa salvar quando a soma fecha o valor da linha, centavo por centavo. Depois de salvo, a linha mostra **Detalhado (N)** no lugar da categoria; clique para editar ou use **Remover detalhamento**.",
+      "Ao adicionar, vira um único lançamento detalhado (igual ao da aba **Detalhado** do Novo Lançamento), então saldos e totais não mudam. Em compra parcelada, você digita os valores desta parcela e as parcelas seguintes já entram nas próximas faturas com os mesmos itens.",
+      "Linhas detalhadas não recebem categoria sugerida pelo histórico nem de regra, e não dá para criar regra a partir delas. Conciliar com um lançamento que já existe descarta o detalhamento.",
+    ],
+    onde: { rotulo: "Importações", href: "/financeiro/importacoes" },
+  },
+  {
     id: "2026-12-01-categoria-sugerida-pelo-historico",
     data: "2026-12-01",
     tipo: "melhoria",

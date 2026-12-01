@@ -18,6 +18,14 @@ export type TransacaoArquivo = {
   bruto: Record<string, string>;
 };
 
+/** Um item do detalhamento de uma linha (valor sempre positivo, como a linha; o sentido vem do tipo dela). */
+export type ItemDivisao = {
+  valorCentavos: number;
+  categoriaId: number | null;
+  /** Em branco: herda a descrição da linha. */
+  descricao: string;
+};
+
 /** Campos que a linha vai ter quando virar lançamento. */
 export type CamposLinha = {
   descricao?: string;
@@ -29,6 +37,8 @@ export type CamposLinha = {
   tagIds?: number[];
   /** De onde veio a categoria: regra, histórico (último lançamento parecido) ou você. */
   origemCategoria?: "regra" | "historico" | "arquivo" | "manual" | null;
+  /** Linha detalhada em várias categorias (valores da própria linha/parcela). Sem isto, vale `categoriaId`. */
+  itens?: ItemDivisao[];
   /** Veio do arquivo como "em aberto": o lançamento nasce sem pagamento (não mexe no saldo). */
   emAberto?: boolean;
 };

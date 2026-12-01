@@ -7,6 +7,7 @@ import { somarDias } from "@/lib/lancamentos/regras";
 import { carregarContexto, pendentes } from "@/lib/recorrentes/servidor";
 import { chaveHistorico, IndiceHistorico, type ExemploHistorico } from "./historico";
 import { chaveDuplicidade, conciliar, janela, regraQueAtende } from "./regras";
+import { temDivisao } from "./divisao";
 import { normalizar } from "./texto";
 import type { CamposLinha, Candidato, Condicao, PreencherRegra, RegraAplicavel, TransacaoArquivo } from "./tipos";
 
@@ -179,6 +180,7 @@ export async function carregarHistorico(db: Db, imp: Pick<Importacao, "id">, ult
  * nem na que você escolheu. Devolve os campos novos (ou os mesmos, se nada mudou).
  */
 export function sugerirPeloHistorico(indice: IndiceHistorico, x: Pick<LinhaImportacao, "descricao" | "tipo">, campos: CamposLinha): CamposLinha {
+  if (temDivisao(campos)) return campos; // detalhada à mão: nada de sugestão
   if (campos.categoriaId && campos.origemCategoria !== "historico") return campos;
   const s = indice.sugerir(x.descricao, x.tipo);
   if (!s) return campos.origemCategoria === "historico" ? { ...campos, categoriaId: null, origemCategoria: null } : campos;
@@ -201,7 +203,7 @@ export async function sugerirNasIguais(tx: Transacao, imp: Pick<Importacao, "id"
     .where(and(eq(linha.importacaoId, imp.id), ne(linha.id, origem.id), inArray(linha.status, ["novo", "encontrado", "pendente"])));
   const alvo = abertas.filter((x) => {
     const c = x.campos as CamposLinha;
-    return (!c.categoriaId || c.origemCategoria === "historico") && chaveHistorico(x.descricao) === chave;
+    return !temDivisao(c) && (!c.categoriaId || c.origemCategoria === "historico") && chaveHistorico(x.descricao) === chave;
   });
   if (!alvo.length) return 0;
   const indice = await carregarHistorico(tx, imp, origem.id);
@@ -294,7 +296,7 @@ export async function processarLinhas(tx: Transacao, imp: Importacao, opcoes: { 
         else {
           const p = r.preencher;
           if (p.descricao) campos.descricao = p.descricao;
-          if (p.categoriaId && campos.origemCategoria !== "manual") Object.assign(campos, { categoriaId: p.categoriaId, origemCategoria: "regra" });
+          if (p.categoriaId && campos.origemCategoria !== "manual" && !temDivisao(campos)) Object.assign(campos, { categoriaId: p.categoriaId, origemCategoria: "regra" });
           if (p.contatoId) Object.assign(campos, { contatoId: p.contatoId, contatoNome: null });
           if (p.formaPagamentoId) campos.formaPagamentoId = p.formaPagamentoId;
           if (p.tagIds?.length) campos.tagIds = [...new Set([...(campos.tagIds ?? []), ...p.tagIds])];
