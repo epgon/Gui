@@ -34,6 +34,8 @@ export type Parametros = {
   novoAtualizadoHoras: number;
   previsaoRecorrenteDias: number;
   pagamentoParcial: boolean;
+  /** Novo lançamento já vem com a Data de Referência preenchida com hoje (desligado por padrão). */
+  sugerirDataReferencia: boolean;
   campos: { dataReferencia: boolean; documento: boolean; observacao: boolean; anexos: boolean };
   camposAuxiliares: Record<CadastroAuxiliar, CampoAuxiliar>;
   /** Gestão de Dívidas: multa e juros de mora padrão e as contas do Simulador (reserva, sobra e cenários). */
@@ -113,6 +115,7 @@ export function lerParametrosDe(c: Record<string, unknown>): Parametros {
     novoAtualizadoHoras: OPCOES_NOVO_ATUALIZADO.some((o) => o.valor === horas) ? horas : 24,
     previsaoRecorrenteDias: Number.isInteger(dias) && dias > 0 && dias <= 3650 ? dias : 360,
     pagamentoParcial: bool(c["pagamento_parcial.ativo"], true),
+    sugerirDataReferencia: bool(c["lancamentos.sugerir_data_referencia"], false),
     campos: {
       dataReferencia: bool(c["campos.data_referencia"], true),
       documento: bool(c["campos.documento"], true),
