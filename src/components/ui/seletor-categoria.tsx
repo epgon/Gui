@@ -53,7 +53,7 @@ export function SeletorCategoria({ valor, aoMudar, categorias, vazio = "Selecion
   const [aberto, setAberto] = useState(false);
   const [busca, setBusca] = useState("");
   const [ativo, setAtivo] = useState(0);
-  const [pos, setPos] = useState<{ top: number; left: number; width: number; acima: boolean } | null>(null);
+  const [pos, setPos] = useState<{ top: number; left: number; width: number; acima: boolean; destino: HTMLElement } | null>(null);
   const botao = useRef<HTMLButtonElement>(null);
   const caixa = useRef<HTMLDivElement>(null);
   const lista = useRef<HTMLUListElement>(null);
@@ -70,7 +70,10 @@ export function SeletorCategoria({ valor, aoMudar, categorias, vazio = "Selecion
     const r = botao.current?.getBoundingClientRect();
     if (!r) return;
     const acima = window.innerHeight - r.bottom < 300 && r.top > window.innerHeight - r.bottom;
-    setPos({ top: acima ? r.top : r.bottom, left: r.left, width: Math.max(r.width, 260), acima });
+    // Dentro de um <dialog> aberto com showModal() (camada superior do navegador), a lista precisa
+    // ir para o próprio dialog: no body ela ficaria atrás dele, qualquer que fosse o z-index.
+    const destino = botao.current?.closest("dialog") ?? document.body;
+    setPos({ top: acima ? r.top : r.bottom, left: r.left, width: Math.max(r.width, 260), acima, destino });
   }
 
   function abrir() {
@@ -233,7 +236,7 @@ export function SeletorCategoria({ valor, aoMudar, categorias, vazio = "Selecion
               {itens.length === 0 && <li className="px-3 py-3 text-center text-sm text-gray-500">Nenhuma categoria encontrada</li>}
             </ul>
           </div>,
-          document.body,
+          pos.destino,
         )}
     </>
   );
