@@ -5,6 +5,7 @@ import type { Transacao } from "@/lib/auditoria";
 import { hojeIso } from "@/lib/datas";
 import { somarDias } from "@/lib/lancamentos/regras";
 import { carregarContexto, pendentes } from "@/lib/recorrentes/servidor";
+import { chaveHistorico, IndiceHistorico, type ExemploHistorico } from "./historico";
 import { chaveDuplicidade, conciliar, janela, regraQueAtende } from "./regras";
 import { normalizar } from "./texto";
 import type { CamposLinha, Candidato, Condicao, PreencherRegra, RegraAplicavel, TransacaoArquivo } from "./tipos";
@@ -129,21 +130,90 @@ export async function buscarCandidatos(db: Db, imp: Importacao, datas: string[],
   return lista;
 }
 
-/** "Último lançamento parecido": categoria e contato usados da última vez que a mesma descrição foi importada. */
-async function historico(db: Db, descricoes: string[]): Promise<Map<string, { categoriaId: number | null; contatoId: number | null }>> {
-  const mapa = new Map<string, { categoriaId: number | null; contatoId: number | null }>();
-  if (!descricoes.length) return mapa;
-  const linhas = await db
-    .select({ descricao: linha.descricao, categoriaId: l.categoriaId, contatoId: l.contatoId })
+/** Quantos exemplos, no máximo, entram no histórico de cada fonte (os mais recentes). */
+const LIMITE_HISTORICO = 20_000;
+
+/**
+ * Histórico para sugerir categoria: lançamentos com categoria (feitos à mão ou importados),
+ * a descrição original do banco das linhas já importadas e as categorias que você escolheu
+ * nesta mesma importação (essas contam como as mais recentes).
+ */
+export async function carregarHistorico(db: Db, imp: Pick<Importacao, "id">, ultimaEscolhida?: number): Promise<IndiceHistorico> {
+  const recente = sql<string>`extract(epoch from greatest(${l.criadoEm}, ${l.atualizadoEm}))`;
+  // Uma consulta por vez: dentro da transação a conexão é uma só.
+  const cats = await db.select({ id: categoria.id, natureza: categoria.natureza, especial: categoria.especial, ativo: categoria.ativo }).from(categoria);
+  const lancamentos = await db
+    .select({ id: l.id, descricao: l.descricao, tipo: l.tipo, categoriaId: l.categoriaId, contatoId: l.contatoId, quando: recente })
+    .from(l)
+    .where(and(inArray(l.tipo, ["receita", "despesa"]), isNotNull(l.categoriaId)))
+    .orderBy(desc(recente), desc(l.id))
+    .limit(LIMITE_HISTORICO);
+  const importadas = await db
+    .select({ id: l.id, descricao: linha.descricao, tipo: linha.tipo, categoriaId: l.categoriaId, contatoId: l.contatoId, quando: recente })
     .from(linha)
     .innerJoin(l, eq(l.id, linha.lancamentoId))
-    .where(and(inArray(linha.descricao, [...new Set(descricoes)]), eq(linha.status, "adicionado"), isNotNull(l.categoriaId)))
-    .orderBy(desc(linha.id));
-  for (const x of linhas) {
-    const chave = normalizar(x.descricao);
-    if (!mapa.has(chave)) mapa.set(chave, { categoriaId: x.categoriaId, contatoId: x.contatoId });
+    .where(and(inArray(linha.status, ["adicionado", "conciliado"]), isNotNull(l.categoriaId)))
+    .orderBy(desc(recente), desc(l.id))
+    .limit(LIMITE_HISTORICO);
+  const destaImportacao = await db.select({ id: linha.id, descricao: linha.descricao, tipo: linha.tipo, campos: linha.campos }).from(linha).where(eq(linha.importacaoId, imp.id));
+  const valida = new Map(cats.filter((c) => c.ativo && !c.especial).map((c) => [c.id, c.natureza]));
+  // Mais recente = mexido por último (no empate, o lançamento criado depois).
+  const ordenados = [...lancamentos, ...importadas].sort((a, b) => Number(a.quando) - Number(b.quando) || a.id - b.id);
+  const exemplos: ExemploHistorico[] = [];
+  ordenados.forEach((x, i) => {
+    const tipo = x.tipo === "receita" ? "receita" : "despesa";
+    if (x.categoriaId && valida.get(x.categoriaId) === tipo) exemplos.push({ descricao: x.descricao, tipo, categoriaId: x.categoriaId, contatoId: x.contatoId, ordem: i });
+  });
+  // O que você escolheu nesta importação vale mais que tudo; entre elas, a que você acabou de mudar.
+  for (const x of destaImportacao) {
+    const c = x.campos as CamposLinha;
+    if (c.origemCategoria !== "manual" || !c.categoriaId || valida.get(c.categoriaId) !== x.tipo) continue;
+    exemplos.push({ descricao: x.descricao, tipo: x.tipo, categoriaId: c.categoriaId, contatoId: c.contatoId ?? null, ordem: x.id === ultimaEscolhida ? Number.MAX_SAFE_INTEGER : Number.MAX_SAFE_INTEGER - 1_000_000_000 + x.id });
   }
-  return mapa;
+  return new IndiceHistorico(exemplos);
+}
+
+/**
+ * Preenche a categoria pelo histórico numa linha (se ela não tem categoria, ou se a que tem
+ * também veio do histórico e pode ter mudado). Não mexe em categoria de regra, do arquivo
+ * nem na que você escolheu. Devolve os campos novos (ou os mesmos, se nada mudou).
+ */
+export function sugerirPeloHistorico(indice: IndiceHistorico, x: Pick<LinhaImportacao, "descricao" | "tipo">, campos: CamposLinha): CamposLinha {
+  if (campos.categoriaId && campos.origemCategoria !== "historico") return campos;
+  const s = indice.sugerir(x.descricao, x.tipo);
+  if (!s) return campos.origemCategoria === "historico" ? { ...campos, categoriaId: null, origemCategoria: null } : campos;
+  const novos: CamposLinha = { ...campos, categoriaId: s.categoriaId, origemCategoria: "historico" };
+  if (s.contatoId && !campos.contatoId && !campos.contatoNome) novos.contatoId = s.contatoId;
+  return novos;
+}
+
+/**
+ * Você escolheu a categoria de uma linha: as outras linhas abertas desta importação com a
+ * mesma descrição (sem categoria, ou com categoria sugerida pelo histórico) recebem a sugestão.
+ * Devolve quantas linhas mudaram.
+ */
+export async function sugerirNasIguais(tx: Transacao, imp: Pick<Importacao, "id">, origem: Pick<LinhaImportacao, "id" | "descricao">): Promise<number> {
+  const chave = chaveHistorico(origem.descricao);
+  if (!chave) return 0;
+  const abertas = await tx
+    .select()
+    .from(linha)
+    .where(and(eq(linha.importacaoId, imp.id), ne(linha.id, origem.id), inArray(linha.status, ["novo", "encontrado", "pendente"])));
+  const alvo = abertas.filter((x) => {
+    const c = x.campos as CamposLinha;
+    return (!c.categoriaId || c.origemCategoria === "historico") && chaveHistorico(x.descricao) === chave;
+  });
+  if (!alvo.length) return 0;
+  const indice = await carregarHistorico(tx, imp, origem.id);
+  let mudaram = 0;
+  for (const x of alvo) {
+    const antes = x.campos as CamposLinha;
+    const depois = sugerirPeloHistorico(indice, x, antes);
+    if (depois.categoriaId === antes.categoriaId) continue;
+    mudaram += 1;
+    await tx.update(linha).set({ campos: depois }).where(eq(linha.id, x.id));
+  }
+  return mudaram;
 }
 
 /** Categorias e contatos pelo nome (para as colunas Categoria e Cliente/Fornecedor do CSV). */
@@ -207,7 +277,7 @@ export async function processarLinhas(tx: Transacao, imp: Importacao, opcoes: { 
   if (!alvo.length) return;
   const regras = opcoes.aplicarRegras ? await carregarRegrasAtivas(tx) : [];
   const destino = { contaId: imp.contaId, cartaoId: imp.cartaoId };
-  const hist = await historico(tx, alvo.map((x) => x.descricao));
+  const hist = await carregarHistorico(tx, imp);
 
   const atualizadas = alvo.map((x) => {
     let campos = { ...(x.campos as CamposLinha) };
@@ -235,11 +305,7 @@ export async function processarLinhas(tx: Transacao, imp: Importacao, opcoes: { 
     } else if (x.status === "ignorado" && x.regraId !== null) {
       ignorada = true;
     }
-    if (!campos.categoriaId) {
-      const h = hist.get(normalizar(x.descricao));
-      if (h?.categoriaId) Object.assign(campos, { categoriaId: h.categoriaId, origemCategoria: "historico" });
-      if (h?.contatoId && !campos.contatoId && !campos.contatoNome) campos.contatoId = h.contatoId;
-    }
+    campos = sugerirPeloHistorico(hist, x, campos);
     return { x, campos, regraId, ignorada };
   });
 

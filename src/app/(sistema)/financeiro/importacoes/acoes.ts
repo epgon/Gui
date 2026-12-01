@@ -7,6 +7,7 @@ import { registrarAuditoria, type Transacao } from "@/lib/auditoria";
 import { falha, idValido, type Resultado } from "@/lib/cadastros/resultado";
 import { contemTexto } from "@/lib/cadastros/filtros";
 import { formatarData } from "@/lib/datas";
+import { sugerirNasIguais } from "@/lib/importacao/servidor";
 import { formatarCentavos } from "@/lib/dinheiro";
 import { aplicarConfiguracao, conferirConfiguracao } from "@/lib/importacao/csv";
 import { lerFaturaBb } from "@/lib/importacao/fatura-bb";
@@ -440,7 +441,7 @@ async function lerCampos(tx: Transacao, c: CamposLinha, exigirDescricao: boolean
   return { descricao, categoriaId, contatoId, contatoNome, formaPagamentoId, tagIds };
 }
 
-export async function editarLinha(id: number, linhaId: number, c: CamposLinha): Promise<R> {
+export async function editarLinha(id: number, linhaId: number, c: CamposLinha): Promise<R<{ iguais: number }>> {
   return executar(async (tx) => {
     const imp = await rascunho(tx, id);
     const [x] = await linhasDa(tx, imp, lerIds([linhaId]));
@@ -449,12 +450,14 @@ export async function editarLinha(id: number, linhaId: number, c: CamposLinha): 
     const anteriores = x.campos as CamposLinha;
     const origemCategoria = novos.categoriaId ? (novos.categoriaId === anteriores.categoriaId ? anteriores.origemCategoria : "manual") : null;
     await tx.update(linha).set({ campos: { ...novos, origemCategoria, ...(anteriores.emAberto ? { emAberto: true } : {}) } }).where(eq(linha.id, x.id));
-    return {};
+    // Escolheu a categoria: as linhas iguais desta importação recebem a mesma sugestão.
+    const iguais = origemCategoria === "manual" ? await sugerirNasIguais(tx, imp, x) : 0;
+    return { iguais };
   });
 }
 
 /** Só a categoria (troca rápida na própria tabela). */
-export async function mudarCategoria(id: number, linhaId: number, categoriaId: string): Promise<R> {
+export async function mudarCategoria(id: number, linhaId: number, categoriaId: string): Promise<R<{ iguais: number }>> {
   return executar(async (tx) => {
     const imp = await rascunho(tx, id);
     const [x] = await linhasDa(tx, imp, lerIds([linhaId]));
@@ -465,7 +468,9 @@ export async function mudarCategoria(id: number, linhaId: number, categoriaId: s
       if (!cat || cat.especial) erro("Selecione o campo **Categoria**.");
     }
     await tx.update(linha).set({ campos: { ...(x.campos as CamposLinha), categoriaId: nova, origemCategoria: nova ? "manual" : null } }).where(eq(linha.id, x.id));
-    return {};
+    // As linhas iguais desta importação (sem categoria ou com sugestão do histórico) recebem a mesma.
+    const iguais = nova ? await sugerirNasIguais(tx, imp, x) : 0;
+    return { iguais };
   });
 }
 
