@@ -153,6 +153,7 @@ function lerConfiguracao(c: ConfiguracaoCsv): ConfiguracaoCsv {
       documento: coluna(colunas.documento),
       contato: coluna(colunas.contato),
       categoria: coluna(colunas.categoria),
+      situacao: coluna(colunas.situacao),
     },
   };
 }
@@ -198,7 +199,7 @@ export async function voltarEtapa(id: number, etapa: "destino" | "vinculo"): Pro
 // Revisão: adicionar, conciliar, ignorar, editar e desfazer
 // ---------------------------------------------------------------------------
 
-/** Cria o lançamento da linha (já pago na conta; no cartão, a compra vai para a fatura). */
+/** Cria o lançamento da linha (já pago na conta, salvo se veio "em aberto" no CSV; no cartão, a compra vai para a fatura). */
 async function adicionar(tx: Transacao, imp: Importacao, x: LinhaImportacao) {
   if (!["novo", "encontrado", "pendente"].includes(x.status)) erro(`A ${rotuloLinha(x)} já foi resolvida.`);
   const campos = x.campos as CamposLinha;
@@ -226,15 +227,16 @@ async function adicionar(tx: Transacao, imp: Importacao, x: LinhaImportacao) {
   const tagIds = pedidas.length ? (await tx.select({ id: tag.id }).from(tag).where(inArray(tag.id, pedidas))).map((t) => t.id) : [];
 
   const naConta = imp.contaId !== null;
+  const pago = naConta && !campos.emAberto;
   const base = {
     tipo: x.tipo,
     formato: "simples" as const,
     descricao: (campos.descricao?.trim() || x.descricao).slice(0, 120),
     documento: x.documento?.slice(0, 60) ?? null,
     valorCentavos: x.valorCentavos,
-    valorPagoCentavos: naConta ? x.valorCentavos : null,
+    valorPagoCentavos: pago ? x.valorCentavos : null,
     dataVencimento: x.data,
-    dataPagamento: naConta ? x.data : null,
+    dataPagamento: pago ? x.data : null,
     dataCompra: naConta ? null : x.data,
     contaId: imp.contaId,
     cartaoId: imp.cartaoId,
@@ -254,6 +256,7 @@ type Antes = { criados?: number[]; lancamentos?: { id: number; dataPagamento: st
 /** Marca o lançamento do sistema como realizado com a data e o valor do extrato (ou grava o recorrente previsto). */
 async function conciliarCom(tx: Transacao, imp: Importacao, x: LinhaImportacao, chave: string) {
   if (!["novo", "encontrado", "pendente"].includes(x.status)) erro(`A ${rotuloLinha(x)} já foi resolvida.`);
+  if ((x.campos as CamposLinha).emAberto) erro(`A ${rotuloLinha(x)} veio em aberto (não paga) e não pode ser conciliada. Use **Adicionar** ou **Ignorar**.`);
   const ocorrencia = /^r:(\d+):(\d{4}-\d{2}-\d{2})$/.exec(chave ?? "");
   const gravado = /^l:(\d+)$/.exec(chave ?? "");
   let lancamentoId: number;
@@ -427,7 +430,7 @@ export async function editarLinha(id: number, linhaId: number, c: CamposLinha): 
     const novos = await lerCampos(tx, c, true);
     const anteriores = x.campos as CamposLinha;
     const origemCategoria = novos.categoriaId ? (novos.categoriaId === anteriores.categoriaId ? anteriores.origemCategoria : "manual") : null;
-    await tx.update(linha).set({ campos: { ...novos, origemCategoria } }).where(eq(linha.id, x.id));
+    await tx.update(linha).set({ campos: { ...novos, origemCategoria, ...(anteriores.emAberto ? { emAberto: true } : {}) } }).where(eq(linha.id, x.id));
     return {};
   });
 }

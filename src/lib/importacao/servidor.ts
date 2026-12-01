@@ -168,6 +168,7 @@ export async function gravarLinhas(tx: Transacao, imp: Importacao, transacoes: T
   const valores = transacoes.map((t) => {
     const duplicada = jaImportadas.has(chaveDuplicidade(t));
     const campos: CamposLinha = { descricao: t.descricao };
+    if (t.emAberto) campos.emAberto = true;
     if (t.categoria) {
       const id = nomes.categoria(t.categoria, t.tipo);
       if (id) Object.assign(campos, { categoriaId: id, origemCategoria: "arquivo" });
@@ -242,7 +243,8 @@ export async function processarLinhas(tx: Transacao, imp: Importacao, opcoes: { 
     return { x, campos, regraId, ignorada };
   });
 
-  const paraConciliar = atualizadas.filter((a) => !a.ignorada).map((a) => ({ chave: a.x.id, data: a.x.data, valorCentavos: a.x.valorCentavos, tipo: a.x.tipo }));
+  // Linhas em aberto (conta ainda não paga) não procuram par: conciliar marcaria o lançamento como pago.
+  const paraConciliar = atualizadas.filter((a) => !a.ignorada && !a.campos.emAberto).map((a) => ({ chave: a.x.id, data: a.x.data, valorCentavos: a.x.valorCentavos, tipo: a.x.tipo }));
   const candidatos = await buscarCandidatos(tx, imp, paraConciliar.map((p) => p.data));
   // Candidatos já reservados por linhas encontradas que não estão sendo refeitas ficam de fora.
   const reservados = new Set(

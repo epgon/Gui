@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { aplicarConfiguracao, detectarSeparador, lerCsv, lerDataCsv, sugerirConfiguracao } from "./csv";
+import { aplicarConfiguracao, detectarSeparador, lerCsv, lerDataCsv, lerEmAberto, sugerirConfiguracao } from "./csv";
 import { lerOfx } from "./ofx";
 import { chaveDuplicidade, conciliar, condicaoAtende, regraQueAtende } from "./regras";
 import { decodificar, lerNumero, normalizar } from "./texto";
@@ -147,11 +149,28 @@ describe("CSV", () => {
 
   it("colunas separadas de saída e entrada, e coluna de tipo D/C", () => {
     const base = { separador: ";" as const, decimal: "virgula" as const, formatoData: "dd/mm/aaaa" as const, temCabecalho: false, inverterSinal: false };
-    const vazias = { data: 0, descricao: 1, valor: null, valorDebito: null, valorCredito: null, tipo: null, documento: null, contato: null, categoria: null };
+    const vazias = { data: 0, descricao: 1, valor: null, valorDebito: null, valorCredito: null, tipo: null, documento: null, contato: null, categoria: null, situacao: null };
     const separadas = aplicarConfiguracao("01/11/2026;Luz;89,90;\n02/11/2026;Pix;;100,00", { ...base, colunas: { ...vazias, valorDebito: 2, valorCredito: 3 } });
     expect(separadas.transacoes.map((t) => [t.tipo, t.valorCentavos])).toEqual([["despesa", 8990], ["receita", 10000]]);
     const comTipo = aplicarConfiguracao("01/11/2026;Luz;89,90;D\n02/11/2026;Pix;100,00;C", { ...base, colunas: { ...vazias, valor: 2, tipo: 3 } });
     expect(comTipo.transacoes.map((t) => t.tipo)).toEqual(["despesa", "receita"]);
+  });
+
+  it("coluna Situação: em aberto, não pago e pendente viram lançamento em aberto; vazio ou pago, não", () => {
+    expect(["Em aberto", "NÃO PAGO", "pendente", "A pagar", "Não"].map(lerEmAberto)).toEqual([true, true, true, true, true]);
+    expect(["", "Pago", "Sim", "Quitado"].map(lerEmAberto)).toEqual([false, false, false, false]);
+  });
+
+  it("CSV das quotas do IRPF 2026: 8 despesas em aberto na categoria Imposto de Renda (IRPF)", () => {
+    const texto = readFileSync(join(process.cwd(), "importacoes/irpf-2026-quotas-bradesco.csv"), "utf-8");
+    const cfg = sugerirConfiguracao(texto);
+    expect(cfg.colunas).toMatchObject({ data: 0, descricao: 1, valor: 2, categoria: 3, situacao: 4 });
+    const { transacoes, puladas } = aplicarConfiguracao(texto, cfg);
+    expect(puladas).toBe(0);
+    expect(transacoes).toHaveLength(8);
+    expect(transacoes.every((t) => t.tipo === "despesa" && t.valorCentavos === 107859 && t.categoria === "Imposto de Renda (IRPF)" && t.emAberto)).toBe(true);
+    expect(transacoes.map((t) => t.data)).toEqual(["2026-05-29", "2026-06-30", "2026-07-31", "2026-08-31", "2026-09-30", "2026-10-30", "2026-11-30", "2026-12-30"]);
+    expect(transacoes.map((t) => t.descricao)).toEqual([1, 2, 3, 4, 5, 6, 7, 8].map((n) => `IRPF 2026 - Quota ${n}/8`));
   });
 });
 

@@ -13,6 +13,8 @@ export type TransacaoArquivo = {
   /** Só no CSV, quando há coluna de cliente/fornecedor ou categoria. */
   contato: string | null;
   categoria: string | null;
+  /** Só no CSV, com a coluna Situação: a conta ainda não foi paga (vira lançamento em aberto). */
+  emAberto?: boolean;
   bruto: Record<string, string>;
 };
 
@@ -27,6 +29,8 @@ export type CamposLinha = {
   tagIds?: number[];
   /** De onde veio a categoria: regra, histórico (último lançamento parecido) ou você. */
   origemCategoria?: "regra" | "historico" | "arquivo" | "manual" | null;
+  /** Veio do arquivo como "em aberto": o lançamento nasce sem pagamento (não mexe no saldo). */
+  emAberto?: boolean;
 };
 
 export type StatusLinha = "novo" | "encontrado" | "pendente" | "ignorado" | "adicionado" | "conciliado";
@@ -87,6 +91,8 @@ export type ConfiguracaoCsv = {
     documento: number | null;
     contato: number | null;
     categoria: number | null;
+    /** Pago ou em aberto (sem a coluna, tudo entra como pago, como num extrato). */
+    situacao: number | null;
   };
 };
 
@@ -100,6 +106,7 @@ export const CAMPOS_CSV: { chave: keyof ConfiguracaoCsv["colunas"]; rotulo: stri
   { chave: "documento", rotulo: "Documento" },
   { chave: "contato", rotulo: "Cliente ou Fornecedor" },
   { chave: "categoria", rotulo: "Categoria" },
+  { chave: "situacao", rotulo: "Situação (pago ou em aberto)", ajuda: "Coluna que diz se a conta já foi paga. \"Em aberto\", \"Não pago\", \"Pendente\" ou \"A pagar\" viram lançamentos em aberto, sem mexer no saldo. Sem ela, tudo entra como pago." },
 ];
 
 /** Passo "Destino e checagem" do assistente. */

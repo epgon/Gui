@@ -90,6 +90,7 @@ const NOMES: Record<keyof ConfiguracaoCsv["colunas"], string[]> = {
   documento: ["documento", "doc", "n documento", "numero documento", "nr documento", "id", "identificador"],
   contato: ["cliente", "fornecedor", "cliente/fornecedor", "favorecido", "pagador", "beneficiario", "contato"],
   categoria: ["categoria", "category"],
+  situacao: ["situacao", "status", "pago", "pagamento", "situacao do pagamento"],
 };
 
 /** Sugere os vínculos e o formato olhando o cabeçalho e as primeiras linhas. */
@@ -99,7 +100,7 @@ export function sugerirConfiguracao(texto: string, cartao = false): Configuracao
   const cabecalho = linhas[0] ?? [];
   const nomes = cabecalho.map(normalizar);
   const temCabecalho = cabecalho.length > 0 && cabecalho.every((c) => lerNumero(c) === null && !lerDataCsv(c, "dd/mm/aaaa")) && cabecalho.some((c) => /[a-z]/i.test(c));
-  const colunas: ConfiguracaoCsv["colunas"] = { data: null, descricao: null, valor: null, valorDebito: null, valorCredito: null, tipo: null, documento: null, contato: null, categoria: null };
+  const colunas: ConfiguracaoCsv["colunas"] = { data: null, descricao: null, valor: null, valorDebito: null, valorCredito: null, tipo: null, documento: null, contato: null, categoria: null, situacao: null };
   const usadas = new Set<number>();
   if (temCabecalho) {
     for (const campo of Object.keys(NOMES) as (keyof typeof NOMES)[]) {
@@ -141,6 +142,12 @@ export function sugerirConfiguracao(texto: string, cartao = false): Configuracao
 
 const DEBITO = /^(d|deb|debito|saida|s|despesa|-|dr|debit|pagamento|compra)$/;
 const CREDITO = /^(c|cred|credito|entrada|e|receita|\+|cr|credit|deposito)$/;
+const EM_ABERTO = /^(em aberto|aberto|aberta|nao pago|nao paga|nao|n|pendente|a pagar|a receber|previsto|prevista|false|0)$/;
+
+/** "Em aberto", "Não pago", "Pendente", "A pagar"... -> true. Vazio, "Pago" ou qualquer outro texto -> false. */
+export function lerEmAberto(texto: string): boolean {
+  return EM_ABERTO.test(normalizar(texto));
+}
 
 /** Aplica os vínculos: devolve as transações, quantas linhas foram puladas e o primeiro motivo. */
 export function aplicarConfiguracao(texto: string, cfg: ConfiguracaoCsv): { transacoes: TransacaoArquivo[]; puladas: number; cabecalho: string[] } {
@@ -188,6 +195,7 @@ export function aplicarConfiguracao(texto: string, cfg: ConfiguracaoCsv): { tran
       fitid: null,
       contato: pegar(l, c.contato).slice(0, 120) || null,
       categoria: pegar(l, c.categoria).slice(0, 120) || null,
+      emAberto: lerEmAberto(pegar(l, c.situacao)),
       bruto,
     });
   });
