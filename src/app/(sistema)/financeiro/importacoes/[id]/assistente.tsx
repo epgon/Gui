@@ -44,6 +44,7 @@ export function Assistente({ imp, opcoes }: { imp: DetalheImportacao; opcoes: Op
 export function useAcao() {
   const [erro, setErro] = useState("");
   const [ocupado, iniciar] = useTransition();
+  const router = useRouter();
   const rodar = <T,>(acao: () => Promise<{ ok: boolean; erro?: string } & T>, depois?: (r: T) => void) =>
     iniciar(async () => {
       setErro("");
@@ -55,6 +56,8 @@ export function useAcao() {
         console.error("[Importações]", e);
         const motivo = e instanceof Error && e.message ? ` (${e.message.slice(0, 300)})` : "";
         setErro(`Não foi possível concluir agora. Confira sua conexão e tente de novo.${motivo}`);
+        // A ação pode ter sido gravada e só a atualização da tela ter falhado: recarrega para mostrar a etapa real.
+        router.refresh();
       }
     });
   return { erro, setErro, ocupado, rodar };
