@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { dataNoAno, eFaturaBb, lerFaturaBb } from "./fatura-bb";
+import { faturaDaCompra } from "@/lib/lancamentos/regras";
 import { datasParcelasSeguintes } from "./regras";
 
 // Texto como sai de pdf.ts (colunas separadas por tabulação), com dados fictícios.
@@ -95,6 +96,15 @@ describe("fatura do cartão do Banco do Brasil (PDF)", () => {
     const proximaFatura = FATURA.replace("Fatura fechada em\t25/11/2026", "Fatura fechada em\t25/12/2026").replace("SHOPEE PARC 01/12", "SHOPEE PARC 02/12");
     const seguinte = lerFaturaBb(proximaFatura).transacoes.find((t) => t.descricao.startsWith("SHOPEE"))!;
     expect(seguinte.data).toBe(previstas[0].data);
+  });
+
+  it("encargos lançados no dia do fechamento ficam nesta fatura (vão para a véspera)", () => {
+    const encargos = lerFaturaBb(FATURA).transacoes.find((t) => t.descricao.startsWith("ENCARGOS"))!;
+    expect(encargos).toMatchObject({ data: "2026-11-24", valorCentavos: 25877, tipo: "despesa" });
+    expect(encargos.bruto["Data na fatura"]).toBe("25/11/2026");
+    // Com o cartão fechando dia 25, a véspera cai na fatura de dezembro, junto com o resto.
+    expect(faturaDaCompra(encargos.data, 25, 5).dataVencimento).toBe("2026-12-05");
+    expect(faturaDaCompra("2026-11-25", 25, 5).dataVencimento).toBe("2027-01-05");
   });
 
   it("avisa quando a soma não bate com o total", () => {

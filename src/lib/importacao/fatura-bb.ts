@@ -6,6 +6,7 @@
  * - Parcelas ("PARC 03/12") vêm com a data da compra original. Levamos a data para o mês da parcela
  *   (compra + 2 meses na parcela 3), do mesmo jeito que o sistema grava as parcelas de uma compra parcelada.
  *   Assim a parcela cai na fatura certa e encontra o lançamento, se você já cadastrou a compra parcelada.
+ * - Lançamentos no dia do fechamento (encargos do rotativo, IOF, anuidade) vão para a véspera, para cair nesta fatura.
  * - Saldo da fatura anterior e pagamentos da fatura não entram: o pagamento é feito pela fatura no sistema.
  *   Estornos e outros créditos entram como receita no cartão.
  */
@@ -129,8 +130,10 @@ export function lerFaturaBb(texto: string): { transacoes: TransacaoArquivo[]; in
     const parcela = /\bPARC\s+(\d{1,2})\/(\d{1,2})\b/i.exec(descricao);
     const numeroParcela = parcela ? Number(parcela[1]) : 1;
     let data = numeroParcela > 1 ? somarMeses(dataOriginal, numeroParcela - 1) : dataOriginal;
-    // A parcela é desta fatura: não pode ficar depois do fechamento (no dia do fechamento já iria para a próxima).
-    if (data !== dataOriginal && data >= fechamento) data = somarDias(fechamento, -1);
+    // Tudo o que está na lista é desta fatura. O banco lança encargos, IOF e anuidade no próprio dia do fechamento,
+    // mas no sistema o dia do fechamento já é da fatura seguinte: puxamos para a véspera (o mesmo vale para a parcela
+    // que passaria do fechamento).
+    if (data >= fechamento) data = somarDias(fechamento, -1);
 
     const base = `bbpdf:${cartaoDaLinha ?? ""}:${dataOriginal}:${valor}:${normalizar(descricao)}`;
     const vez = (ocorrencias.get(base) ?? 0) + 1;
@@ -140,7 +143,7 @@ export function lerFaturaBb(texto: string): { transacoes: TransacaoArquivo[]; in
     if (pais) bruto["País"] = pais;
     if (grupo) bruto["Grupo na fatura"] = grupo;
     if (cartaoDaLinha) bruto["Cartão"] = `Final ${cartaoDaLinha}`;
-    if (data !== dataOriginal) bruto["Data da compra"] = dataOriginal.split("-").reverse().join("/");
+    if (data !== dataOriginal) bruto[numeroParcela > 1 ? "Data da compra" : "Data na fatura"] = dataOriginal.split("-").reverse().join("/");
 
     transacoes.push({
       numeroLinha: transacoes.length + 1,
