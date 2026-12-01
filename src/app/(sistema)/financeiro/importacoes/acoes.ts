@@ -9,13 +9,14 @@ import { contemTexto } from "@/lib/cadastros/filtros";
 import { formatarData } from "@/lib/datas";
 import { sugerirNasIguais } from "@/lib/importacao/servidor";
 import { formatarCentavos } from "@/lib/dinheiro";
+import { MAX_ITENS, problemaDosItens, temDivisao } from "@/lib/importacao/divisao";
 import { aplicarConfiguracao, conferirConfiguracao } from "@/lib/importacao/csv";
 import { lerFaturaBb } from "@/lib/importacao/fatura-bb";
 import { ErroArquivo, lerOfx } from "@/lib/importacao/ofx";
 import { CAMPOS_CONDICAO, OPERADORES, datasParcelasSeguintes, lerParcela, type ParcelaFatura } from "@/lib/importacao/regras";
 import { ErroImportacao, erro, gravarLinhas, processarLinhas, type Importacao, type LinhaImportacao } from "@/lib/importacao/servidor";
-import type { CamposLinha, Candidato, Condicao, ConfiguracaoCsv, DadosDestino, DadosRegra } from "@/lib/importacao/tipos";
-import { inserirLancamento, type LinhaLancamento } from "@/lib/lancamentos/gravacao";
+import type { CamposLinha, Candidato, Condicao, ConfiguracaoCsv, DadosDestino, DadosRegra, ItemDivisao } from "@/lib/importacao/tipos";
+import { inserirLancamento, type ItemLancamento, type LinhaLancamento } from "@/lib/lancamentos/gravacao";
 import { somarDias, somarMeses } from "@/lib/lancamentos/regras";
 import { conferirOcorrencia, gravarOcorrencia } from "@/lib/recorrentes/servidor";
 import { ErroValidacao } from "@/lib/recorrentes/validacao";
@@ -219,15 +220,40 @@ export async function voltarEtapa(id: number, etapa: "destino" | "vinculo"): Pro
 // Revisão: adicionar, conciliar, ignorar, editar e desfazer
 // ---------------------------------------------------------------------------
 
+/**
+ * Confere o detalhamento no servidor (a soma fecha em centavos, categorias do mesmo sentido da linha)
+ * e devolve os itens no formato do lançamento detalhado. Em compra parcelada os valores são os da parcela,
+ * e as parcelas seguintes (mesmo valor) recebem os mesmos itens.
+ */
+async function conferirItens(tx: Transacao, itens: ItemDivisao[], x: Pick<LinhaImportacao, "valorCentavos" | "tipo">, descricaoPadrao: string): Promise<ItemLancamento[]> {
+  if (!Array.isArray(itens)) erro("Detalhe a linha em pelo menos 2 itens.");
+  const lidos = itens.map((i) => ({ valorCentavos: Number(i?.valorCentavos), categoriaId: lerId(i?.categoriaId), descricao: String(i?.descricao ?? "").trim() }));
+  const problema = problemaDosItens(lidos, x.valorCentavos);
+  if (problema) erro(problema);
+  const ids = [...new Set(lidos.map((i) => i.categoriaId!))];
+  const cats = await tx.select({ id: categoria.id, natureza: categoria.natureza, especial: categoria.especial }).from(categoria).where(inArray(categoria.id, ids));
+  for (const [n, i] of lidos.entries()) {
+    const cat = cats.find((c) => c.id === i.categoriaId);
+    if (!cat || cat.especial) erro(`Escolha a categoria do item ${n + 1}.`);
+    if (cat!.natureza !== x.tipo) erro(`A categoria do item ${n + 1} é de ${cat!.natureza}, mas a linha é ${x.tipo === "receita" ? "uma entrada" : "uma saída"}.`);
+    if (i.descricao.length > 120) erro(`A descrição do item ${n + 1} aceita no máximo 120 caracteres.`);
+  }
+  return lidos.map((i, n) => ({ tipo: x.tipo, descricao: i.descricao || descricaoPadrao.slice(0, 120), valorCentavos: i.valorCentavos, categoriaId: i.categoriaId!, ordem: n }));
+}
+
 /** Cria o lançamento da linha (já pago na conta, salvo se veio "em aberto" no CSV; no cartão, a compra vai para a fatura). */
 async function adicionar(tx: Transacao, imp: Importacao, x: LinhaImportacao) {
   if (!["novo", "encontrado", "pendente"].includes(x.status)) erro(`A ${rotuloLinha(x)} já foi resolvida.`);
   const campos = x.campos as CamposLinha;
-  const categoriaId = lerId(campos.categoriaId);
-  if (!categoriaId) erro(`Escolha a **Categoria** da ${rotuloLinha(x)}.`);
-  const [cat] = await tx.select({ natureza: categoria.natureza, especial: categoria.especial }).from(categoria).where(eq(categoria.id, categoriaId!));
-  if (!cat || cat.especial) erro(`Escolha a **Categoria** da ${rotuloLinha(x)}.`);
-  if (cat!.natureza !== x.tipo) erro(`A categoria da ${rotuloLinha(x)} é de ${cat!.natureza}, mas a linha é ${x.tipo === "receita" ? "uma entrada" : "uma saída"}. Escolha outra **Categoria**.`);
+  // Detalhada em várias categorias: vira um lançamento "detalhado", como na aba Detalhado do formulário.
+  const divisao = temDivisao(campos) ? await conferirItens(tx, campos.itens!, x, lerParcela(campos.descricao?.trim() || x.descricao)?.descricaoBase ?? (campos.descricao?.trim() || x.descricao)) : null;
+  const categoriaId = divisao ? null : lerId(campos.categoriaId);
+  if (!divisao) {
+    if (!categoriaId) erro(`Escolha a **Categoria** da ${rotuloLinha(x)}.`);
+    const [cat] = await tx.select({ natureza: categoria.natureza, especial: categoria.especial }).from(categoria).where(eq(categoria.id, categoriaId!));
+    if (!cat || cat.especial) erro(`Escolha a **Categoria** da ${rotuloLinha(x)}.`);
+    if (cat!.natureza !== x.tipo) erro(`A categoria da ${rotuloLinha(x)} é de ${cat!.natureza}, mas a linha é ${x.tipo === "receita" ? "uma entrada" : "uma saída"}. Escolha outra **Categoria**.`);
+  }
 
   let contatoId = lerId(campos.contatoId);
   if (contatoId && !(await tx.select({ id: contato.id }).from(contato).where(eq(contato.id, contatoId))).length) contatoId = null;
@@ -250,7 +276,7 @@ async function adicionar(tx: Transacao, imp: Importacao, x: LinhaImportacao) {
   const pago = naConta && !campos.emAberto;
   const base = {
     tipo: x.tipo,
-    formato: "simples" as const,
+    formato: divisao ? ("detalhado" as const) : ("simples" as const),
     descricao: (campos.descricao?.trim() || x.descricao).slice(0, 120),
     documento: x.documento?.slice(0, 60) ?? null,
     valorCentavos: x.valorCentavos,
@@ -267,10 +293,10 @@ async function adicionar(tx: Transacao, imp: Importacao, x: LinhaImportacao) {
   };
   // Compra parcelada no cartão ("PARC 02/06"): vira um parcelamento, com as parcelas seguintes já nas próximas faturas.
   const parcela = imp.cartaoId && x.tipo === "despesa" ? lerParcela(x.descricao) : null;
-  if (parcela && parcela.numero < parcela.total) return adicionarParcelada(tx, imp, x, base, tagIds, parcela);
-  const novo = await inserirLancamento(tx, base, tagIds, []);
+  if (parcela && parcela.numero < parcela.total) return adicionarParcelada(tx, imp, x, base, tagIds, parcela, divisao ?? []);
+  const novo = await inserirLancamento(tx, base, tagIds, divisao ?? []);
   await tx.update(linha).set({ status: "adicionado", lancamentoId: novo.id, conciliacaoAntes: null }).where(eq(linha.id, x.id));
-  await registrarAuditoria(tx, { tela: TELA, entidade: "Lançamento", entidadeId: novo.id, acao: "cadastrou", descricao: `o Lançamento ${novo.descricao} (importação)`, dados: { ...base, tagIds, importacaoId: imp.id, linha: x.numeroLinha } });
+  await registrarAuditoria(tx, { tela: TELA, entidade: "Lançamento", entidadeId: novo.id, acao: "cadastrou", descricao: `o Lançamento ${novo.descricao} (importação)`, dados: { ...base, tagIds, itens: divisao ?? undefined, importacaoId: imp.id, linha: x.numeroLinha } });
   return novo.id;
 }
 
@@ -285,7 +311,7 @@ const isoDeBr = (t: string | undefined) => {
  * esta parcela fica nesta fatura e as seguintes, com o mesmo valor, nas próximas. Quando a próxima fatura for importada,
  * a parcela dela é encontrada e conciliada com a que já está lá, sem criar outra.
  */
-async function adicionarParcelada(tx: Transacao, imp: Importacao, x: LinhaImportacao, base: LinhaLancamento, tagIds: number[], parcela: ParcelaFatura) {
+async function adicionarParcelada(tx: Transacao, imp: Importacao, x: LinhaImportacao, base: LinhaLancamento, tagIds: number[], parcela: ParcelaFatura, itens: ItemLancamento[]) {
   const [c] = await tx.select({ diaFechamento: cartao.diaFechamento, diaVencimento: cartao.diaVencimento }).from(cartao).where(eq(cartao.id, imp.cartaoId!));
   const bruto = (x.dadosBrutos ?? {}) as Record<string, string>;
   const dataCompra = isoDeBr(bruto["Data da compra"]) ?? (parcela.numero > 1 ? somarMeses(x.data, 1 - parcela.numero) : x.data);
@@ -299,10 +325,10 @@ async function adicionarParcelada(tx: Transacao, imp: Importacao, x: LinhaImport
     .values({ descricaoBase, valorTotalCentavos: x.valorCentavos * quantidade, quantidade: parcela.total, periodicidade: "mensal", iniciarNaParcela: parcela.numero, dividirValor: false, incluirParcelaNaDescricao: true })
     .returning();
   const comum = { ...base, parcelamentoId: grupo.id, parcelaTotal: parcela.total };
-  const novo = await inserirLancamento(tx, { ...comum, descricao: descricaoDa(parcela.numero), parcelaNumero: parcela.numero }, tagIds, []);
+  const novo = await inserirLancamento(tx, { ...comum, descricao: descricaoDa(parcela.numero), parcelaNumero: parcela.numero }, tagIds, itens);
   const criados: number[] = [];
   for (const s of seguintes) {
-    const futura = await inserirLancamento(tx, { ...comum, descricao: descricaoDa(s.numero), parcelaNumero: s.numero, dataVencimento: s.data, dataCompra: s.data }, tagIds, []);
+    const futura = await inserirLancamento(tx, { ...comum, descricao: descricaoDa(s.numero), parcelaNumero: s.numero, dataVencimento: s.data, dataCompra: s.data }, tagIds, itens);
     criados.push(futura.id);
   }
   // As parcelas seguintes ficam guardadas na linha para o Desfazer apagar todas.
@@ -313,7 +339,7 @@ async function adicionarParcelada(tx: Transacao, imp: Importacao, x: LinhaImport
     entidadeId: novo.id,
     acao: "cadastrou",
     descricao: `o Lançamento parcelado ${descricaoBase} (parcelas ${parcela.numero} a ${parcela.total} de ${parcela.total}, importação)`,
-    dados: { ...comum, tagIds, importacaoId: imp.id, linha: x.numeroLinha, parcelas: [{ numero: parcela.numero, data: x.data }, ...seguintes] },
+    dados: { ...comum, tagIds, itens: itens.length ? itens : undefined, importacaoId: imp.id, linha: x.numeroLinha, parcelas: [{ numero: parcela.numero, data: x.data }, ...seguintes] },
   });
   return novo.id;
 }
@@ -321,8 +347,13 @@ async function adicionarParcelada(tx: Transacao, imp: Importacao, x: LinhaImport
 type Antes = { criados?: number[]; lancamentos?: { id: number; dataPagamento: string | null; valorPagoCentavos: number | null; contaId: number | null }[] };
 
 /** Marca o lançamento do sistema como realizado com a data e o valor do extrato (ou grava o recorrente previsto). */
-async function conciliarCom(tx: Transacao, imp: Importacao, x: LinhaImportacao, chave: string) {
+async function conciliarCom(tx: Transacao, imp: Importacao, x: LinhaImportacao, chave: string, descartarDetalhamento = false) {
   if (!["novo", "encontrado", "pendente"].includes(x.status)) erro(`A ${rotuloLinha(x)} já foi resolvida.`);
+  if (temDivisao(x.campos as CamposLinha)) {
+    // O lançamento que já existe mantém a categoria dele: o detalhamento da linha só serve para adicionar.
+    if (!descartarDetalhamento) erro(`A ${rotuloLinha(x)} está detalhada em várias categorias. Remova o detalhamento para conciliar.`);
+    await tx.update(linha).set({ campos: { ...(x.campos as CamposLinha), itens: undefined } }).where(eq(linha.id, x.id));
+  }
   if ((x.campos as CamposLinha).emAberto) erro(`A ${rotuloLinha(x)} veio em aberto (não paga) e não pode ser conciliada. Use **Adicionar** ou **Ignorar**.`);
   const ocorrencia = /^r:(\d+):(\d{4}-\d{2}-\d{2})$/.exec(chave ?? "");
   const gravado = /^l:(\d+)$/.exec(chave ?? "");
@@ -442,11 +473,11 @@ export async function adicionarLinhas(id: number, ids: number[]): Promise<R<{ fe
   });
 }
 
-export async function conciliarLinha(id: number, linhaId: number, chave: string): Promise<R> {
+export async function conciliarLinha(id: number, linhaId: number, chave: string, descartarDetalhamento = false): Promise<R> {
   return executar(async (tx) => {
     const imp = await rascunho(tx, id);
     const [x] = await linhasDa(tx, imp, lerIds([linhaId]));
-    await conciliarCom(tx, imp, x, chave);
+    await conciliarCom(tx, imp, x, chave, descartarDetalhamento === true);
     await processarLinhas(tx, imp, { aplicarRegras: false });
     return {};
   });
@@ -456,7 +487,7 @@ export async function conciliarLinha(id: number, linhaId: number, chave: string)
 export async function conciliarEncontradas(id: number, ids: number[]): Promise<R<{ feitas: number }>> {
   return executar(async (tx) => {
     const imp = await rascunho(tx, id);
-    const linhas = (await linhasDa(tx, imp, lerIds(ids))).filter((x) => x.status === "encontrado");
+    const linhas = (await linhasDa(tx, imp, lerIds(ids))).filter((x) => x.status === "encontrado" && !temDivisao(x.campos as CamposLinha));
     if (!linhas.length) erro("Nenhuma das linhas escolhidas está como **Encontrado**. As pendentes precisam que você escolha o lançamento.");
     for (const x of linhas) await conciliarCom(tx, imp, x, (x.candidatos as Candidato[])[0]?.chave);
     await processarLinhas(tx, imp, { aplicarRegras: false });
@@ -515,9 +546,13 @@ export async function editarLinha(id: number, linhaId: number, c: CamposLinha): 
     const novos = await lerCampos(tx, c, true);
     const anteriores = x.campos as CamposLinha;
     const origemCategoria = novos.categoriaId ? (novos.categoriaId === anteriores.categoriaId ? anteriores.origemCategoria : "manual") : null;
-    await tx.update(linha).set({ campos: { ...novos, origemCategoria, ...(anteriores.emAberto ? { emAberto: true } : {}) } }).where(eq(linha.id, x.id));
+    const detalhada = temDivisao(anteriores);
+    await tx
+      .update(linha)
+      .set({ campos: { ...novos, ...(detalhada ? { categoriaId: null, itens: anteriores.itens } : {}), origemCategoria: detalhada ? null : origemCategoria, ...(anteriores.emAberto ? { emAberto: true } : {}) } })
+      .where(eq(linha.id, x.id));
     // Escolheu a categoria: as linhas iguais desta importação recebem a mesma sugestão.
-    const iguais = origemCategoria === "manual" ? await sugerirNasIguais(tx, imp, x) : 0;
+    const iguais = origemCategoria === "manual" && !detalhada ? await sugerirNasIguais(tx, imp, x) : 0;
     return { iguais };
   });
 }
@@ -528,6 +563,7 @@ export async function mudarCategoria(id: number, linhaId: number, categoriaId: s
     const imp = await rascunho(tx, id);
     const [x] = await linhasDa(tx, imp, lerIds([linhaId]));
     if (!["novo", "encontrado", "pendente", "ignorado"].includes(x.status)) erro("Esta linha já virou lançamento. Use **Desfazer** para mudar.");
+    if (temDivisao(x.campos as CamposLinha)) erro("Esta linha está detalhada em várias categorias. Remova o detalhamento para escolher uma só.");
     const nova = lerId(categoriaId);
     if (nova) {
       const [cat] = await tx.select({ especial: categoria.especial, natureza: categoria.natureza }).from(categoria).where(eq(categoria.id, nova));
@@ -537,6 +573,39 @@ export async function mudarCategoria(id: number, linhaId: number, categoriaId: s
     // As linhas iguais desta importação (sem categoria ou com sugestão do histórico) recebem a mesma.
     const iguais = nova ? await sugerirNasIguais(tx, imp, x) : 0;
     return { iguais };
+  });
+}
+
+/**
+ * Detalha a linha em várias categorias (ou troca o detalhamento): fica guardado no rascunho e vira
+ * um único lançamento detalhado ao adicionar. A soma dos itens precisa bater com o valor da linha, em centavos.
+ */
+export async function detalharLinha(id: number, linhaId: number, itens: ItemDivisao[]): Promise<R> {
+  return executar(async (tx) => {
+    const imp = await rascunho(tx, id);
+    const [x] = await linhasDa(tx, imp, lerIds([linhaId]));
+    if (!["novo", "encontrado", "pendente"].includes(x.status)) erro("Esta linha já virou lançamento ou foi ignorada. Use **Desfazer** para detalhar.");
+    if (Array.isArray(itens) && itens.length > MAX_ITENS) erro(`Use no máximo ${MAX_ITENS} itens.`);
+    const campos = x.campos as CamposLinha;
+    const conferidos = await conferirItens(tx, itens, x, lerParcela(campos.descricao?.trim() || x.descricao)?.descricaoBase ?? (campos.descricao?.trim() || x.descricao));
+    // Guarda como o usuário digitou (descrição em branco continua herdando a da linha).
+    const guardados: ItemDivisao[] = conferidos.map((c, n) => ({ valorCentavos: c.valorCentavos, categoriaId: c.categoriaId, descricao: String(itens[n]?.descricao ?? "").trim() }));
+    // O detalhamento manda: a categoria única, as sugestões do histórico e o aprendizado deixam de valer para a linha.
+    await tx.update(linha).set({ campos: { ...campos, categoriaId: null, origemCategoria: null, itens: guardados } }).where(eq(linha.id, x.id));
+    return {};
+  });
+}
+
+/** Volta a linha para uma categoria só (a que ela tinha antes de ser detalhada fica em branco para escolher de novo). */
+export async function removerDetalhamento(id: number, linhaId: number): Promise<R> {
+  return executar(async (tx) => {
+    const imp = await rascunho(tx, id);
+    const [x] = await linhasDa(tx, imp, lerIds([linhaId]));
+    if (!["novo", "encontrado", "pendente", "ignorado"].includes(x.status)) erro("Esta linha já virou lançamento. Use **Desfazer** primeiro.");
+    await tx.update(linha).set({ campos: { ...(x.campos as CamposLinha), itens: undefined } }).where(eq(linha.id, x.id));
+    // Sem o detalhamento, a linha volta a receber a sugestão do histórico.
+    await processarLinhas(tx, imp, { aplicarRegras: false, ids: [x.id] });
+    return {};
   });
 }
 
@@ -553,7 +622,7 @@ export async function preencherEmBranco(id: number, ids: number[], c: CamposLinh
       const atual = x.campos as CamposLinha;
       const campos = { ...atual };
       // A categoria só serve para linhas do mesmo tipo (despesa ou receita).
-      if (novos.categoriaId && !atual.categoriaId && categorias[0]?.natureza === x.tipo) Object.assign(campos, { categoriaId: novos.categoriaId, origemCategoria: "manual" });
+      if (novos.categoriaId && !atual.categoriaId && !temDivisao(atual) && categorias[0]?.natureza === x.tipo) Object.assign(campos, { categoriaId: novos.categoriaId, origemCategoria: "manual" });
       if (novos.descricao && !atual.descricao?.trim()) campos.descricao = novos.descricao;
       if (novos.contatoId && !atual.contatoId && !atual.contatoNome) campos.contatoId = novos.contatoId;
       if (novos.formaPagamentoId && !atual.formaPagamentoId) campos.formaPagamentoId = novos.formaPagamentoId;
@@ -633,7 +702,9 @@ export async function concluirImportacao(id: number): Promise<R<{ adicionadas: n
     let conciliadas = 0;
     // O que já está pronto entra sozinho: encontradas são conciliadas e novas com categoria são adicionadas.
     for (const x of linhas) {
-      if (x.status !== "encontrado" && !(x.status === "novo" && (x.campos as CamposLinha).categoriaId)) continue;
+      const campos = x.campos as CamposLinha;
+      // Linha detalhada só entra como nova; se achou lançamento igual, você decide (conciliar descarta o detalhamento).
+      if (temDivisao(campos) ? x.status !== "novo" : x.status !== "encontrado" && !(x.status === "novo" && campos.categoriaId)) continue;
       try {
         await tx.transaction(async (sp) => {
           if (x.status === "encontrado") {

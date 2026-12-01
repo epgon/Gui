@@ -1,9 +1,9 @@
 "use client";
 
-import { ArrowLeft, Ban, CheckCheck, CheckCircle2, Copy, Layers, Link2, ListChecks, PencilLine, Plus, RefreshCw, RotateCcw, Search, Sparkles, Wand2 } from "lucide-react";
+import { ArrowLeft, Ban, CheckCheck, CheckCircle2, Copy, Layers, Split, Link2, ListChecks, PencilLine, Plus, RefreshCw, RotateCcw, Search, Sparkles, Wand2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { MenuLinha } from "@/components/cadastros/menu-linha";
 import { Botao } from "@/components/ui/botao";
 import { CampoTexto, TextoComDestaque } from "@/components/ui/campo";
@@ -33,6 +33,8 @@ import {
   reaplicarRegras,
   voltarEtapa,
 } from "../acoes";
+import { DetalheLinha } from "./detalhe-linha";
+import { temDivisao } from "@/lib/importacao/divisao";
 import { CampoCategoriaTodas, ModalRegra, novaRegra } from "../modal-regra";
 import { useAcao } from "./assistente";
 
@@ -75,11 +77,12 @@ export function Revisao({ imp, opcoes }: { imp: DetalheImportacao; opcoes: Opcoe
   const [concluir, setConcluir] = useState(false);
   const [regra, setRegra] = useState<DadosRegra | null>(null);
   const [bruto, setBruto] = useState<LinhaRevisao | null>(null);
+  const [detalhando, setDetalhando] = useState<number | null>(null);
 
   const conta = (s: (typeof FILTROS)[number]["valor"]) =>
-    s === "" ? imp.linhas.length : s === "sem_categoria" ? imp.linhas.filter((l) => l.status === "novo" && !l.campos.categoriaId).length : imp.linhas.filter((l) => l.status === s).length;
+    s === "" ? imp.linhas.length : s === "sem_categoria" ? imp.linhas.filter((l) => l.status === "novo" && !l.campos.categoriaId && !temDivisao(l.campos)).length : imp.linhas.filter((l) => l.status === s).length;
   const visiveis = useMemo(
-    () => imp.linhas.filter((l) => (filtro === "" ? true : filtro === "sem_categoria" ? l.status === "novo" && !l.campos.categoriaId : l.status === filtro)),
+    () => imp.linhas.filter((l) => (filtro === "" ? true : filtro === "sem_categoria" ? l.status === "novo" && !l.campos.categoriaId && !temDivisao(l.campos) : l.status === filtro)),
     [imp.linhas, filtro],
   );
   const escolhidas = imp.linhas.filter((l) => selecionados.includes(l.id));
@@ -87,9 +90,9 @@ export function Revisao({ imp, opcoes }: { imp: DetalheImportacao; opcoes: Opcoe
 
   const entradas = imp.linhas.filter((l) => l.tipo === "receita").reduce((s, l) => s + l.valorCentavos, 0);
   const saidas = imp.linhas.filter((l) => l.tipo === "despesa").reduce((s, l) => s + l.valorCentavos, 0);
-  const prontasAdicionar = imp.linhas.filter((l) => l.status === "novo" && l.campos.categoriaId).length;
-  const prontasConciliar = imp.linhas.filter((l) => l.status === "encontrado").length;
-  const deFora = imp.linhas.filter((l) => (l.status === "novo" && !l.campos.categoriaId) || l.status === "pendente").length;
+  const prontasAdicionar = imp.linhas.filter((l) => l.status === "novo" && (l.campos.categoriaId || temDivisao(l.campos))).length;
+  const prontasConciliar = imp.linhas.filter((l) => l.status === "encontrado" && !temDivisao(l.campos)).length;
+  const deFora = imp.linhas.filter((l) => (l.status === "novo" && !l.campos.categoriaId && !temDivisao(l.campos)) || l.status === "pendente" || (l.status === "encontrado" && temDivisao(l.campos))).length;
 
   const feito = (texto: string) => () => {
     setMensagem(texto);
@@ -257,8 +260,8 @@ export function Revisao({ imp, opcoes }: { imp: DetalheImportacao; opcoes: Opcoe
                 </tr>
               )}
               {visiveis.map((l) => (
+                <Fragment key={l.id}>
                 <LinhaTabela
-                  key={l.id}
                   l={l}
                   imp={imp}
                   opcoes={opcoes}
@@ -269,18 +272,36 @@ export function Revisao({ imp, opcoes }: { imp: DetalheImportacao; opcoes: Opcoe
                   aoMudarCategoria={(v) => rodar(() => mudarCategoria(imp.id, l.id, v), (r) => avisarIguais(r.iguais))}
                   aoCriarRegra={() => criarRegra(l)}
                   aoAdicionar={() => rodar(() => adicionarLinhas(imp.id, [l.id]), feito(`Lançamento "${l.campos.descricao || l.descricaoOriginal}" adicionado.`))}
-                  aoConciliar={() => (l.status === "encontrado" ? rodar(() => conciliarLinha(imp.id, l.id, l.candidatos[0].chave), feito("Lançamento conciliado.")) : setBuscando(l))}
+                  aoDetalhar={() => setDetalhando(l.id)}
+                  aoConciliar={() => (l.status === "encontrado" && !temDivisao(l.campos) ? rodar(() => conciliarLinha(imp.id, l.id, l.candidatos[0].chave), feito("Lançamento conciliado.")) : setBuscando(l))}
                   aoDesfazer={() => rodar(() => desfazerLinhas(imp.id, [l.id]), feito("Desfeito."))}
                   menu={[
                     { rotulo: "Editar Registro", icone: <PencilLine className="h-4 w-4" />, aoClicar: () => setEditando(l), desabilitado: !(aberta(l) || l.status === "ignorado") },
                     { rotulo: "Encontrar Lançamento", icone: <Search className="h-4 w-4" />, aoClicar: () => setBuscando(l), desabilitado: !aberta(l) },
-                    { rotulo: "Criar Regra", icone: <Wand2 className="h-4 w-4" />, aoClicar: () => criarRegra(l) },
+                    aberta(l)
+                      ? { rotulo: "Detalhar em categorias", icone: <Split className="h-4 w-4" />, aoClicar: () => setDetalhando(l.id) }
+                      : { rotulo: "Detalhar em categorias", icone: <Split className="h-4 w-4" />, aoClicar: () => setDetalhando(l.id), desabilitado: true, dica: "Só linhas ainda não adicionadas podem ser detalhadas." },
+                    {
+                      rotulo: "Criar Regra",
+                      icone: <Wand2 className="h-4 w-4" />,
+                      aoClicar: () => criarRegra(l),
+                      desabilitado: temDivisao(l.campos),
+                      dica: temDivisao(l.campos) ? "Linha detalhada em várias categorias não vira regra. Remova o detalhamento para criar uma regra." : undefined,
+                    },
                     l.status === "ignorado" || l.status === "adicionado" || l.status === "conciliado"
                       ? { rotulo: "Desfazer", icone: <RotateCcw className="h-4 w-4" />, aoClicar: () => rodar(() => desfazerLinhas(imp.id, [l.id]), feito("Desfeito.")) }
                       : { rotulo: "Ignorar", icone: <Ban className="h-4 w-4" />, aoClicar: () => rodar(() => ignorarLinhas(imp.id, [l.id]), feito("Linha ignorada.")) },
                     { rotulo: "Informações da Transação", icone: <Copy className="h-4 w-4" />, aoClicar: () => setBruto(l) },
                   ]}
                 />
+                {detalhando === l.id && !somenteLeitura && (
+                  <tr className="border-b border-borda bg-subcabecalho/60">
+                    <td colSpan={7} className="px-3 py-3">
+                      <DetalheLinha imp={imp.id} l={l} opcoes={opcoes} aoFechar={() => setDetalhando(null)} />
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               ))}
             </tbody>
           </table>
@@ -399,7 +420,7 @@ export function Revisao({ imp, opcoes }: { imp: DetalheImportacao; opcoes: Opcoe
   );
 }
 
-function LinhaTabela({ l, imp, opcoes, somenteLeitura, ocupado, marcado, aoMarcar, aoMudarCategoria, aoCriarRegra, aoAdicionar, aoConciliar, aoDesfazer, menu }: {
+function LinhaTabela({ l, imp, opcoes, somenteLeitura, ocupado, marcado, aoMarcar, aoMudarCategoria, aoCriarRegra, aoAdicionar, aoConciliar, aoDesfazer, aoDetalhar, menu }: {
   l: LinhaRevisao;
   imp: DetalheImportacao;
   opcoes: Opcoes;
@@ -412,6 +433,7 @@ function LinhaTabela({ l, imp, opcoes, somenteLeitura, ocupado, marcado, aoMarca
   aoAdicionar: () => void;
   aoConciliar: () => void;
   aoDesfazer: () => void;
+  aoDetalhar: () => void;
   menu: React.ComponentProps<typeof MenuLinha>["itens"];
 }) {
   const s = STATUS[l.status];
@@ -419,7 +441,8 @@ function LinhaTabela({ l, imp, opcoes, somenteLeitura, ocupado, marcado, aoMarca
   const cinza = l.status === "ignorado";
   const categoria = opcoes.categorias.find((c) => c.id === l.campos.categoriaId);
   const candidato = l.candidatos[0];
-  const editavel = !somenteLeitura && l.status === "novo";
+  const detalhada = temDivisao(l.campos);
+  const editavel = !somenteLeitura && l.status === "novo" && !detalhada;
   return (
     <tr className={cn("border-b border-borda align-top last:border-0", cinza && "bg-gray-50 text-gray-400", marcado && "bg-verde-claro/60")}>
       {!somenteLeitura && (
@@ -484,7 +507,10 @@ function LinhaTabela({ l, imp, opcoes, somenteLeitura, ocupado, marcado, aoMarca
         {(l.status === "adicionado" || l.status === "conciliado") && l.lancamento && <p className="mt-1 text-xs text-pago-texto">→ {l.lancamento.descricao}</p>}
       </td>
       <td className="min-w-52 px-3 py-2.5">
-        {editavel ? (
+        {detalhada ? (
+          <ChipDetalhado l={l} opcoes={opcoes} aoClicar={!somenteLeitura && aberta(l) ? aoDetalhar : undefined} />
+        ) : editavel ? (
+          <div>
           <SeletorCategoria
             rotulo={`Categoria de ${descricao}`}
             vazio="Escolha a categoria"
@@ -494,6 +520,10 @@ function LinhaTabela({ l, imp, opcoes, somenteLeitura, ocupado, marcado, aoMarca
             categorias={opcoes.categorias.filter((c) => c.natureza === l.tipo && (c.ativo || c.id === l.campos.categoriaId))}
             alerta={!l.campos.categoriaId && l.status === "novo"}
           />
+          <button type="button" onClick={aoDetalhar} disabled={ocupado} className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-verde hover:underline disabled:opacity-40">
+            <Split className="h-3 w-3" /> Dividir em categorias…
+          </button>
+          </div>
         ) : l.status === "encontrado" || l.status === "pendente" ? (
           <span className="text-xs text-gray-500" title="Ao conciliar, o lançamento que já existe mantém a categoria dele.">Fica a do lançamento existente</span>
         ) : (
@@ -510,7 +540,7 @@ function LinhaTabela({ l, imp, opcoes, somenteLeitura, ocupado, marcado, aoMarca
         <td className="whitespace-nowrap px-3 py-2 text-right">
           <span className="inline-flex items-center gap-1">
             {l.status === "novo" && (
-              <Botao className="h-8 px-3" disabled={ocupado || !l.campos.categoriaId} title={l.campos.categoriaId ? "Vira lançamento" : "Escolha a categoria antes"} onClick={aoAdicionar}>
+              <Botao className="h-8 px-3" disabled={ocupado || !(l.campos.categoriaId || detalhada)} title={l.campos.categoriaId || detalhada ? "Vira lançamento" : "Escolha a categoria antes"} onClick={aoAdicionar}>
                 Adicionar
               </Botao>
             )}
@@ -534,6 +564,26 @@ function LinhaTabela({ l, imp, opcoes, somenteLeitura, ocupado, marcado, aoMarca
         </td>
       )}
     </tr>
+  );
+}
+
+/** "Detalhado (N)" no lugar da categoria; clicar reabre o editor. */
+function ChipDetalhado({ l, opcoes, aoClicar }: { l: LinhaRevisao; opcoes: Opcoes; aoClicar?: () => void }) {
+  const itens = l.campos.itens ?? [];
+  const dica = itens.map((i) => `${opcoes.categorias.find((c) => c.id === i.categoriaId)?.rotulo ?? "?"}: R$ ${(i.valorCentavos / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`).join("\n");
+  const conteudo = (
+    <>
+      <Split className="h-3.5 w-3.5" /> Detalhado ({itens.length})
+    </>
+  );
+  return aoClicar ? (
+    <button type="button" onClick={aoClicar} title={`${dica}\n\nClique para editar o detalhamento.`} className="inline-flex items-center gap-1 rounded-full bg-verde-claro px-2.5 py-1 text-xs font-semibold text-verde hover:underline">
+      {conteudo}
+    </button>
+  ) : (
+    <span title={dica} className="inline-flex items-center gap-1 rounded-full bg-verde-claro px-2.5 py-1 text-xs font-semibold text-verde">
+      {conteudo}
+    </span>
   );
 }
 
@@ -586,7 +636,7 @@ function ModalEncontrar({ l, imp, aoFechar, aoConciliar }: { l: LinhaRevisao; im
   const [texto, setTexto] = useState("");
   const [mesmoValor, setMesmoValor] = useState(true);
   const [dias, setDias] = useState("30");
-  const [lista, setLista] = useState<Candidato[] | null>(l.status === "pendente" ? l.candidatos : null);
+  const [lista, setLista] = useState<Candidato[] | null>(l.status === "pendente" || temDivisao(l.campos) ? l.candidatos : null);
   const [buscandoAgora, setBuscandoAgora] = useState(false);
 
   const buscar = async () => {
@@ -606,6 +656,11 @@ function ModalEncontrar({ l, imp, aoFechar, aoConciliar }: { l: LinhaRevisao; im
     <Modal aberto aoFechar={aoFechar} largura="larga" titulo={l.status === "pendente" ? "Escolher o lançamento" : "Encontrar Lançamento"} resumo={`${formatarData(l.data)} · ${l.descricaoOriginal} · R$ ${(l.valorCentavos / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`}>
       <div className="space-y-3">
         <FaixaErro>{erro && <TextoComDestaque texto={erro} />}</FaixaErro>
+        {temDivisao(l.campos) && (
+          <p className="rounded-md bg-amarelo px-3 py-2 text-sm text-amarelo-texto">
+            Esta linha está detalhada em {l.campos.itens?.length} categorias. Ao conciliar com um lançamento que já existe, <strong>o detalhamento é descartado</strong> e vale a categoria desse lançamento.
+          </p>
+        )}
         <form
           className="flex flex-wrap items-end gap-3"
           onSubmit={(e) => {
@@ -647,7 +702,7 @@ function ModalEncontrar({ l, imp, aoFechar, aoConciliar }: { l: LinhaRevisao; im
                       </p>
                     </div>
                     <Valor centavos={c.tipo === "despesa" ? -c.valorCentavos : c.valorCentavos} />
-                    <Botao className="h-8 px-3" disabled={ocupado} onClick={() => rodar(() => conciliarLinha(imp.id, l.id, c.chave), () => {
+                    <Botao className="h-8 px-3" disabled={ocupado} onClick={() => rodar(() => conciliarLinha(imp.id, l.id, c.chave, temDivisao(l.campos)), () => {
                       aoConciliar();
                       aoFechar();
                     })}>
