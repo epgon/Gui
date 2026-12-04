@@ -18,10 +18,10 @@ export const NOVIDADES: Novidade[] = [
     data: "2026-12-04",
     tipo: "melhoria",
     titulo: "Lançamentos: escolha se quer ver o Saldo Anterior",
-    resumo: "Agora dá para esconder a faixa amarela do Saldo Anterior no topo da lista de Lançamentos.",
+    resumo: "Agora dá para esconder a faixa amarela do Saldo Anterior no topo da lista de Lançamentos, e a coluna Saldo passa a somar só o mês.",
     texto: [
       "Em **Financeiro > Lançamentos**, clique na engrenagem da lista e abra a aba **Outros**. Desligue **Mostrar Saldo Anterior** para tirar a faixa amarela do topo da lista. A escolha fica guardada para os próximos acessos.",
-      "Só a faixa some: o **Saldo Atual**, o **Saldo Previsto** e o **Saldo Acumulado** continuam calculados como antes. Imprimir e exportar seguem a mesma escolha.",
+      "Com a opção desligada, a coluna **Saldo** da lista passa a acumular a partir do zero, somando só os lançamentos do mês. Ligada de novo, volta a acumular a partir do Saldo Anterior. O **Saldo Atual** e o **Saldo Previsto** do rodapé não mudam. Imprimir e exportar seguem a mesma escolha.",
     ],
     onde: { rotulo: "Lançamentos", href: "/financeiro/lancamentos" },
   },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calcularPagamento, faturaDaCompra, gerarParcelas, mesDe, saldosAcumulados, situacaoDe, somarMeses, somarPeriodo, totalDetalhado, valorComSinal } from "./regras";
+import { calcularPagamento, faturaDaCompra, gerarParcelas, inicioDoSaldoAcumulado, mesDe, saldosAcumulados, situacaoDe, somarMeses, somarPeriodo, totalDetalhado, valorComSinal } from "./regras";
 
 describe("parcelas", () => {
   const base = {
@@ -131,5 +131,11 @@ describe("saldo acumulado", () => {
   });
   it("sem saldo anterior (cartão) não tem saldo", () => {
     expect(saldosAcumulados(linhas, null)).toEqual({ a: null, b: null, c: null });
+  });
+  it("com o Saldo Anterior oculto, acumula a partir do zero", () => {
+    expect(inicioDoSaldoAcumulado(5000, true)).toBe(5000);
+    expect(inicioDoSaldoAcumulado(5000, false)).toBe(0);
+    expect(inicioDoSaldoAcumulado(null, false)).toBeNull();
+    expect(saldosAcumulados(linhas, inicioDoSaldoAcumulado(5000, false))).toEqual({ a: 10000, b: 7500, c: 6500 });
   });
 });
