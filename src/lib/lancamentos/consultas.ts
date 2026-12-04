@@ -370,7 +370,7 @@ export async function listarLancamentos(f: Filtros, hoje = hojeIso()): Promise<{
  * "Somente contas": as compras previstas de cartão (recorrentes ainda não gravados) entram na linha da fatura
  * do mesmo cartão e vencimento; sem fatura no mês, nasce uma linha de fatura só com elas. Devolve o que sobrou (as das contas).
  */
-function juntarNasFaturas(previstos: LinhaLista[], linhas: LinhaLista[], hoje: string): LinhaLista[] {
+export function juntarNasFaturas(previstos: LinhaLista[], linhas: LinhaLista[], hoje: string): LinhaLista[] {
   const sobra: LinhaLista[] = [];
   for (const p of previstos) {
     if (!p.eCartao) {

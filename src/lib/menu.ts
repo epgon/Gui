@@ -13,6 +13,7 @@ export const MENU_PRINCIPAL: GrupoMenu[] = [
       { titulo: "Agenda", href: "/financeiro/agenda", fase: 3, descricao: "Calendário com o que vence em cada dia." },
       { titulo: "Recorrentes", href: "/financeiro/recorrentes", fase: 3, descricao: "Contas que se repetem: aluguel, salário, assinaturas." },
       { titulo: "Importações", href: "/financeiro/importacoes", fase: 6, descricao: "Importar extratos OFX e CSV do banco." },
+      { titulo: "Simulador de Saldo", href: "/financeiro/simulador-de-saldo", fase: 8, descricao: "Escolha o período e as contas e veja o saldo dia a dia, marcando o que vai pagar. Só cálculo: nada é alterado." },
     ],
   },
   {

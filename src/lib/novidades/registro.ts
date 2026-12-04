@@ -14,6 +14,20 @@ import type { Novidade } from "./tipos";
  */
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-04-simulador-de-saldo",
+    data: "2026-12-04",
+    tipo: "novo",
+    titulo: "Nova tela: Simulador de Saldo",
+    resumo: "Escolha o período e as contas e veja o saldo dia a dia, marcando o que você vai pagar. Só cálculo: nada é alterado.",
+    texto: [
+      "Em **Financeiro > Simulador de Saldo**, escolha as contas (uma ou várias) e o período e clique na lupa. A simulação começa pelo **saldo real** das contas no dia anterior ao primeiro dia e mostra, dia a dia, o que já foi pago e o que ainda vai vencer, com o **Saldo** depois de cada linha e o **Saldo do dia**.",
+      "Cada conta a pagar ou a receber tem uma caixinha **Vou pagar**, já marcada. Desmarque o que você não vai pagar (ou não acredita que vai receber) e o saldo de todos os dias seguintes é refeito na hora. No topo, os cartões mostram o saldo inicial, as entradas e saídas marcadas, o **Saldo final simulado** e o **Menor saldo**. Se o saldo ficar negativo em algum dia, aparece um aviso vermelho; clique nele para ir direto ao dia.",
+      "Contas vencidas e ainda não pagas entram hoje, já marcadas. Se o período começa no futuro, o saldo parte do saldo de hoje mais o que vence até lá, em um bloco **Antes do período** que também tem caixinhas. Os botões **Marcar todos**, **Desmarcar todos** e **Desmarcar despesas** ajudam a testar cenários.",
+      "É só uma simulação: nada é pago, lançado ou alterado. O que você desmarca fica guardado só neste navegador, para o mesmo período e as mesmas contas.",
+    ],
+    onde: { rotulo: "Simulador de Saldo", href: "/financeiro/simulador-de-saldo" },
+  },
+  {
     id: "2026-12-04-ocultar-saldo-anterior",
     data: "2026-12-04",
     tipo: "melhoria",
