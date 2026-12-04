@@ -11,11 +11,18 @@ import { mesDe, situacaoDe, somarDias, valorComSinal, type Situacao } from "./re
 import { valorComSinalSql, valorRealizadoSql } from "./sql";
 import { filtrarAvancado, lerFiltrosAvancados } from "@/lib/listagem/avancado";
 import { CAMPOS_LANCAMENTOS_BASE, LEITORES_LANCAMENTOS } from "./avancado";
-import { SOMENTE_CONTAS, type Aba, type Filtros, type FiltroSituacao, type LinhaLista, type OperadorFiltro, type Opcoes, type Resumo } from "./tipos";
+import { contasDoDestino, destinoDasContas, SOMENTE_CONTAS, type Aba, type Filtros, type FiltroSituacao, type LinhaLista, type OperadorFiltro, type Opcoes, type Resumo } from "./tipos";
 
 const { lancamento: l, contaFinanceira: conta, cartaoCredito: cartao, banco, categoria, contato, formaPagamento: forma, tag, lancamentoTag, lancamentoItem, anexo, fatura, divida } = schema;
 
 export { valorComSinalSql, valorRealizadoSql } from "./sql";
+
+/** "", "contas", "cartao:N", ou uma ou mais contas ("conta:3,conta:5"); qualquer outra coisa vira "". */
+function lerDestino(destino: string): string {
+  if (destino === SOMENTE_CONTAS || /^cartao:\d+$/.test(destino)) return destino;
+  const partes = destino.split(",");
+  return partes.length <= 100 && partes.every((p) => /^conta:\d+$/.test(p)) ? destinoDasContas(contasDoDestino(destino)) : "";
+}
 
 const operador = (sp: ParametrosBusca, nome: string): OperadorFiltro => (parametro(sp, nome) === "dif" ? "dif" : "");
 
@@ -28,7 +35,7 @@ export function lerFiltros(sp: ParametrosBusca, hoje = hojeIso()): Filtros {
   return {
     mes: /^\d{4}-(0[1-9]|1[0-2])$/.test(mes) ? mes : hoje.slice(0, 7),
     aba: (["receitas", "despesas", "transferencias", "recorrentes"].includes(aba) ? aba : "todos") as Aba,
-    destino: /^(conta|cartao):\d+$/.test(destino) || destino === SOMENTE_CONTAS ? destino : "",
+    destino: lerDestino(destino),
     situacao: (["nao_realizado", "realizado", "a_vencer", "vencido"].includes(situacao) ? situacao : "") as FiltroSituacao,
     busca: parametro(sp, "busca").slice(0, 100),
     detalhar: parametro(sp, "detalhar") === "1",
@@ -57,20 +64,30 @@ const passaAba = (aba: Aba, x: LinhaLista) => {
   return true;
 };
 
-/** Ids das contas que entram no saldo (filtro por conta, ou todas as marcadas "Considerar nos saldos"). */
+/** Ids das contas que entram no saldo (as do filtro por conta, ou todas as marcadas "Considerar nos saldos"). */
 export async function contasDoSaldo(destino: string): Promise<number[] | null> {
   if (destino.startsWith("cartao:")) return null;
-  if (destino.startsWith("conta:")) return [Number(destino.slice(6))];
+  if (destino.startsWith("conta:")) return contasDoDestino(destino);
   const linhas = await getDb().select({ id: conta.id }).from(conta).where(eq(conta.considerarNosSaldos, true));
   return linhas.map((c) => c.id);
 }
+
+/** Compras dos cartões cuja fatura é paga por uma das contas. */
+const cartoesPagosPor = (contas: number[]) => sql`${l.cartaoId} in (select ${cartao.id} from ${cartao} where ${inArray(cartao.contaPagamentoId, contas)})`;
+
+/** O cartão é pago por uma das contas? */
+const pagoPor = (ctx: Contexto, cartaoId: number, contas: number[]) => {
+  const conta = ctx.cartoes.get(cartaoId)?.contaPagamentoId;
+  return conta != null && contas.includes(conta);
+};
 
 /** Lista do mês, já com as faturas agrupadas e os totais. */
 export async function listarLancamentos(f: Filtros, hoje = hojeIso()): Promise<{ linhas: LinhaLista[]; resumo: Resumo }> {
   const db = getDb();
   const mes = mesDe(f.mes);
   const cartaoFiltro = f.destino.startsWith("cartao:") ? Number(f.destino.slice(7)) : null;
-  const contaFiltro = f.destino.startsWith("conta:") ? Number(f.destino.slice(6)) : null;
+  // Uma ou mais contas: os lançamentos delas e as compras dos cartões pagos por elas.
+  const contasFiltro = f.destino.startsWith("conta:") ? contasDoDestino(f.destino) : null;
   // "Somente contas": as compras do cartão não aparecem soltas, só a linha da fatura.
   const somenteContas = f.destino === SOMENTE_CONTAS;
 
@@ -102,8 +119,8 @@ export async function listarLancamentos(f: Filtros, hoje = hojeIso()): Promise<{
   const escopo =
     cartaoFiltro !== null
       ? eq(l.cartaoId, cartaoFiltro)
-      : contaFiltro !== null
-        ? or(eq(l.contaId, contaFiltro), sql`${l.cartaoId} in (select ${cartao.id} from ${cartao} where ${cartao.contaPagamentoId} = ${contaFiltro})`)
+      : contasFiltro !== null
+        ? or(inArray(l.contaId, contasFiltro), cartoesPagosPor(contasFiltro))
         : somenteContas && !semFiltros
           ? // Com filtros, a fatura entra pelo pagamento gravado na conta (as compras ficam de fora).
             isNull(l.cartaoId)
@@ -293,7 +310,7 @@ export async function listarLancamentos(f: Filtros, hoje = hojeIso()): Promise<{
   const ctx = await carregarContexto(db, hoje);
   const pendMes = pendentes(ctx, mes.fim, mes.inicio);
   if (pendMes.length) {
-    let previstos = await linhasPrevistas(pendMes, f, { cartaoFiltro, contaFiltro, ctx, arvore, hoje });
+    let previstos = await linhasPrevistas(pendMes, f, { cartaoFiltro, contasFiltro, ctx, arvore, hoje });
     if (somenteContas) previstos = semFiltros ? juntarNasFaturas(previstos, linhas, hoje) : previstos.filter((p) => !p.eCartao);
     if (previstos.length) {
       linhas = [...linhas, ...previstos];
@@ -316,9 +333,7 @@ export async function listarLancamentos(f: Filtros, hoje = hojeIso()): Promise<{
     const naConta = contas.length ? inArray(l.contaId, contas) : sql`false`;
     // Compras de cartão ainda não pagas entram no previsto (pelas faturas), uma vez só.
     const cartoesDaConta =
-      contaFiltro !== null
-        ? sql`${l.cartaoId} in (select ${cartao.id} from ${cartao} where ${cartao.contaPagamentoId} = ${contaFiltro})`
-        : isNotNull(l.cartaoId);
+      contasFiltro !== null ? cartoesPagosPor(contasFiltro) : isNotNull(l.cartaoId);
     const [anterior] = await db
       .select({
         contas: sql<number>`coalesce(sum(${valorComSinalSql}) filter (where ${naConta}), 0)`,
@@ -341,7 +356,7 @@ export async function listarLancamentos(f: Filtros, hoje = hojeIso()): Promise<{
     // Recorrentes previstos entram no Saldo Anterior e no Saldo Previsto (nunca no Saldo Atual).
     const contasSet = new Set(contas);
     const entraNoSaldo = (p: Perna) =>
-      p.contaId !== null ? contasSet.has(p.contaId) : contaFiltro === null || ctx.cartoes.get(p.cartaoId!)?.contaPagamentoId === contaFiltro;
+      p.contaId !== null ? contasSet.has(p.contaId) : contasFiltro === null || pagoPor(ctx, p.cartaoId!, contasFiltro);
     const somaPrevistos = (lista: Pendente[]) => lista.reduce((s, x) => s + x.pernas.filter(entraNoSaldo).reduce((t, p) => t + p.valorComSinal, 0), 0);
     saldoAnterior = Number(anterior.contas) + Number(anterior.cartoes) + somaPrevistos(pendentes(ctx, somarDias(mes.inicio, -1)));
     saldoPrevisto = saldoAnterior + Number(doMes.contas) + Number(doMes.cartoes) + somaPrevistos(pendMes);
@@ -408,7 +423,7 @@ type Arvore = Map<number, ReturnType<typeof montarArvore>[number]>;
 async function linhasPrevistas(
   lista: Pendente[],
   f: Filtros,
-  o: { cartaoFiltro: number | null; contaFiltro: number | null; ctx: Contexto; arvore: Arvore; hoje: string },
+  o: { cartaoFiltro: number | null; contasFiltro: number[] | null; ctx: Contexto; arvore: Arvore; hoje: string },
 ): Promise<LinhaLista[]> {
   const db = getDb();
   const [contas, cartoes, formas, contatos, tags] = await Promise.all([
@@ -440,7 +455,7 @@ async function linhasPrevistas(
     const cat = g.categoriaId && g.formato !== "transferencia" ? o.arvore.get(g.categoriaId) : undefined;
     for (const perna of p.pernas) {
       if (o.cartaoFiltro !== null && perna.cartaoId !== o.cartaoFiltro) continue;
-      if (o.contaFiltro !== null && perna.contaId !== o.contaFiltro && !(perna.cartaoId && o.ctx.cartoes.get(perna.cartaoId)?.contaPagamentoId === o.contaFiltro)) continue;
+      if (o.contasFiltro !== null && !(perna.contaId !== null && o.contasFiltro.includes(perna.contaId)) && !(perna.cartaoId && pagoPor(o.ctx, perna.cartaoId, o.contasFiltro))) continue;
       const lugar = perna.contaId ? mContas.get(perna.contaId) : mCartoes.get(perna.cartaoId!);
       linhas.push({
         chave: `p${g.id}-${p.data}-${perna.tipo}`,

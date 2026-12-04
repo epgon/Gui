@@ -39,8 +39,9 @@ export function useAcoesLista({ opcoes, hoje, destino, abrirNovo }: {
   const montarPedido = (chave: number, aba: Aba, tipo: "receita" | "despesa" = "despesa", data?: string): Pedido => {
     const inicial = dadosVazios(opcoes, hoje, aba, tipo);
     if (data) inicial.data = data;
-    // Filtrando por conta ou cartão, o novo lançamento já nasce nela.
-    if (destino.includes(":") && (aba !== "transferencia" || destino.startsWith("conta:"))) inicial.destino = destino;
+    // Filtrando por conta ou cartão, o novo lançamento já nasce nela (com várias contas, na primeira).
+    const primeiro = destino.split(",")[0];
+    if (primeiro.includes(":") && (aba !== "transferencia" || primeiro.startsWith("conta:"))) inicial.destino = primeiro;
     if (aba === "transferencia") inicial.contaDestinoId = opcoes.destinos.find((d) => d.grupo === "Contas" && d.ativo && d.valor !== inicial.destino)?.valor.slice(6) ?? "";
     return { chave, inicial };
   };

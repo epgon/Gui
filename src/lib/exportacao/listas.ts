@@ -7,7 +7,7 @@ import { lerPreferencia } from "@/lib/listagem/servidor";
 import { lerParametros } from "@/lib/parametros/servidor";
 import type { CadastroAuxiliar } from "@/lib/parametros/tipos";
 import { mesDe } from "@/lib/lancamentos/regras";
-import { SOMENTE_CONTAS, type LinhaLista } from "@/lib/lancamentos/tipos";
+import { rotuloDoDestino, type LinhaLista } from "@/lib/lancamentos/tipos";
 import { CAMPOS_LANCAMENTOS_BASE } from "@/lib/lancamentos/avancado";
 import { descreverFiltro, lerFiltrosAvancados } from "@/lib/listagem/avancado";
 import { INTERVALOS } from "@/lib/recorrentes/regras";
@@ -30,7 +30,7 @@ async function lancamentos(sp: ParametrosBusca, hoje: string): Promise<Tabela> {
   const nome = (lista: { id: number; rotulo: string }[], id: string) => lista.find((x) => String(x.id) === id)?.rotulo ?? "?";
   const filtros = [`Mês: ${mesDe(f.mes).rotulo}`];
   if (f.aba !== "todos") filtros.push(`Aba: ${ABAS[f.aba]}`);
-  if (f.destino) filtros.push(`Conta ou Cartão: ${f.destino === SOMENTE_CONTAS ? "Somente contas" : (opcoes.destinos.find((d) => d.valor === f.destino)?.rotulo ?? "?")}`);
+  if (f.destino) filtros.push(`${f.destino.includes(",") ? "Contas" : "Conta ou Cartão"}: ${rotuloDoDestino(f.destino, opcoes.destinos)}`);
   if (f.situacao) filtros.push(`Situação: ${SITUACOES_LISTA[f.situacao]}`);
   if (f.busca) filtros.push(`Busca: ${f.busca}`);
   if (f.categoria) filtros.push(`Categoria: ${opcoes.categorias.find((c) => String(c.id) === f.categoria)?.rotulo ?? "?"}`);

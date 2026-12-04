@@ -10,10 +10,26 @@ export type OperadorFiltro = "" | "dif";
 /** Valor do filtro "Conta ou Cartão" que mostra só as contas financeiras: dos cartões, só a linha da fatura. */
 export const SOMENTE_CONTAS = "contas";
 
+/** Ids das contas escolhidas no filtro "Conta ou Cartão" ("conta:3" ou várias: "conta:3,conta:5"). Vazio se não for conta. */
+export const contasDoDestino = (destino: string): number[] => (destino.startsWith("conta:") ? destino.split(",").map((x) => Number(x.slice(6))) : []);
+
+/** Monta o valor do filtro a partir das contas escolhidas (sem repetidas). */
+export const destinoDasContas = (ids: number[]): string => [...new Set(ids)].map((id) => `conta:${id}`).join(",");
+
+/** Nome do que está no filtro "Conta ou Cartão" ("Bradesco, Banco do Brasil" com várias contas); null sem filtro. */
+export function rotuloDoDestino(destino: string, destinos: OpcaoDestino[]): string | null {
+  if (!destino) return null;
+  if (destino === SOMENTE_CONTAS) return "Somente contas";
+  return destino
+    .split(",")
+    .map((v) => destinos.find((d) => d.valor === v)?.rotulo ?? "?")
+    .join(", ");
+}
+
 export type Filtros = {
   mes: string; // "2026-11"
   aba: Aba;
-  destino: string; // "", "contas" (Somente contas), "conta:3" ou "cartao:2"
+  destino: string; // "", "contas" (Somente contas), "conta:3", várias contas "conta:3,conta:5" ou "cartao:2"
   situacao: FiltroSituacao;
   busca: string;
   detalhar: boolean;

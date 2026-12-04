@@ -14,6 +14,19 @@ import type { Novidade } from "./tipos";
  */
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-04-lancamentos-varias-contas",
+    data: "2026-12-04",
+    tipo: "melhoria",
+    titulo: "Lançamentos: veja mais de uma conta ao mesmo tempo",
+    resumo: "No filtro de contas de Lançamentos, marque várias contas (ex.: Bradesco e Banco do Brasil) e veja os lançamentos delas juntos.",
+    texto: [
+      "Em **Financeiro > Lançamentos**, clique no filtro **Conta ou Cartão** e marque as contas que quer ver em **Contas Financeiras**. Depois clique em **Aplicar**. A lista mostra os lançamentos de todas as contas marcadas, junto com as faturas dos cartões pagos por elas.",
+      "O **Saldo Anterior**, o **Saldo Atual**, o **Saldo Previsto** e o **Total dos Lançamentos** passam a somar só as contas marcadas. Imprimir e exportar seguem o mesmo filtro.",
+      "**Todas as contas e cartões**, **Somente contas financeiras** e um cartão continuam funcionando como antes, com um clique.",
+    ],
+    onde: { rotulo: "Lançamentos", href: "/financeiro/lancamentos" },
+  },
+  {
     id: "2026-12-01-relatorio-extrato",
     data: "2026-12-01",
     tipo: "novo",
