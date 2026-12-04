@@ -257,6 +257,16 @@ export function camposDoRestante<T extends { descricao: string; documento: strin
 }
 
 /**
+ * Ponto de partida do Saldo Acumulado em Lançamentos: o Saldo Anterior quando a faixa
+ * "Mostrar Saldo Anterior" está ligada; zero quando desligada (soma só o período).
+ * Sem saldo anterior (filtrando cartão) continua sem saldo (null).
+ */
+export function inicioDoSaldoAcumulado(saldoAnterior: number | null, mostrarSaldoAnterior: boolean): number | null {
+  if (saldoAnterior === null) return null;
+  return mostrarSaldoAnterior ? saldoAnterior : 0;
+}
+
+/**
  * Saldo Acumulado linha a linha, na ordem recebida, a partir do Saldo Anterior.
  * Sem saldo anterior (filtrando cartão), todas as linhas ficam sem saldo (null).
  */
