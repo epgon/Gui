@@ -19,9 +19,16 @@ export async function salvarPreferenciaListagem(tela: string, entrada: Preferenc
   if (!def) return falha("Esta lista não tem configurações.");
   if (!entrada || typeof entrada !== "object") return falha("Confira as configurações.");
   const p = normalizarPreferencia(tela, entrada);
-  const valores = { colunas: p.colunas, ordenacao: p.ordenacao, registrosPorPagina: p.porPagina, semPaginacao: p.semPaginacao, destaques: p.destaques };
-  // Os destaques só existem nas telas que os têm: nas outras não entram no registro da auditoria.
-  const dadosAuditoria = def.destaques ? valores : { colunas: p.colunas, ordenacao: p.ordenacao, registrosPorPagina: p.porPagina, semPaginacao: p.semPaginacao };
+  const valores = { colunas: p.colunas, ordenacao: p.ordenacao, registrosPorPagina: p.porPagina, semPaginacao: p.semPaginacao, destaques: p.destaques, mostrarSaldoAnterior: p.mostrarSaldoAnterior };
+  // Destaques e Saldo Anterior só existem nas telas que os têm: nas outras não entram no registro da auditoria.
+  const dadosAuditoria = {
+    colunas: p.colunas,
+    ordenacao: p.ordenacao,
+    registrosPorPagina: p.porPagina,
+    semPaginacao: p.semPaginacao,
+    ...(def.destaques ? { destaques: p.destaques } : {}),
+    ...(def.saldoAnterior ? { mostrarSaldoAnterior: p.mostrarSaldoAnterior } : {}),
+  };
   await getDb().transaction(async (tx) => {
     await tx.insert(pl).values({ tela, ...valores }).onConflictDoUpdate({ target: pl.tela, set: valores });
     await registrarAuditoria(tx, { tela: def.titulo, entidade: "Configurações da Listagem", entidadeId: null, acao: "alterou", descricao: `as Configurações da Listagem de ${def.titulo}`, dados: dadosAuditoria });

@@ -276,7 +276,7 @@ export function TelaLancamentos({ linhas, total, pagina, saldos, preferencia, re
           })}
         </div>
 
-        {temSaldo && (
+        {temSaldo && preferencia.mostrarSaldoAnterior && (
           <div className="flex items-center justify-between gap-3 border-b border-amarelo-borda/60 bg-amarelo px-4 py-2" title="Resultado acumulado até o fim do mês anterior (inclui o que ainda não foi pago).">
             <span className="text-xs text-gray-600">
               Saldo Anterior <em className="ml-1.5 text-gray-500">{escopo}</em>

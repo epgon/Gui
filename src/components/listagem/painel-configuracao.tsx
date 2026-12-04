@@ -215,6 +215,17 @@ export function PainelConfiguracao({ tela, pref, aoFechar }: { tela: string; pre
             </ul>
           </div>
 
+          {def.saldoAnterior && (
+            <div>
+              <p className={cn(subtitulo, "mb-2")}>Saldos Nesta Listagem</p>
+              <ul className="space-y-0.5">
+                <li className="py-0.5">
+                  <Chave tamanho="p" ligada={d.mostrarSaldoAnterior} aoMudar={(v) => mudar({ mostrarSaldoAnterior: v })} rotulo="Mostrar Saldo Anterior" />
+                </li>
+              </ul>
+            </div>
+          )}
+
           {def.destaques && (
             <div>
               <p className={cn(subtitulo, "mb-2")}>Destacar Nesta Listagem</p>

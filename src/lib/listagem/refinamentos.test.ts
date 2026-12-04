@@ -108,6 +108,13 @@ describe("Configurações da Listagem", () => {
     expect(normalizarPreferencia("categorias", { ordenacao: [{ campo: "nome" }] }).ordenacao).toEqual([]);
   });
 
+  it("mostra o Saldo Anterior por padrão e só esconde quando gravado como falso", () => {
+    expect(preferenciaPadrao("lancamentos").mostrarSaldoAnterior).toBe(true);
+    expect(normalizarPreferencia("lancamentos", { colunas: ["data"] }).mostrarSaldoAnterior).toBe(true);
+    expect(normalizarPreferencia("lancamentos", { mostrarSaldoAnterior: "x" }).mostrarSaldoAnterior).toBe(true);
+    expect(normalizarPreferencia("lancamentos", { mostrarSaldoAnterior: false }).mostrarSaldoAnterior).toBe(false);
+  });
+
   it("lê Sem Paginação e os destaques, com os três ligados por padrão", () => {
     const padrao = preferenciaPadrao("contas-financeiras");
     expect(padrao.semPaginacao).toBe(false);

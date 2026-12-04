@@ -1,0 +1,1 @@
+ALTER TABLE "preferencia_listagem" ADD COLUMN "mostrar_saldo_anterior" boolean DEFAULT true NOT NULL;

@@ -22,6 +22,8 @@ export type TelaListagem = {
   ordenacaoPadrao?: Ordenacao[];
   /** A lista pode destacar registros de hoje, vencidos e a situação (aba Outros). */
   destaques?: boolean;
+  /** A lista mostra a faixa "Saldo Anterior" no topo, que pode ser ocultada (aba Outros). */
+  saldoAnterior?: boolean;
 };
 
 /** Campos da aba Ordenação da tela. */
@@ -50,6 +52,7 @@ export const TELAS_LISTAGEM: Record<string, TelaListagem> = {
   lancamentos: {
     titulo: "Lançamentos",
     destaques: true,
+    saldoAnterior: true,
     ordenacaoPadrao: [{ campo: "data", direcao: "asc" }],
     colunas: [
       { chave: "codigo", rotulo: "Código", padrao: false },
@@ -290,6 +293,8 @@ export type PreferenciaListagem = {
   destacarPares: boolean;
   compactar: boolean;
   destaques: Destaques;
+  /** Mostra a faixa "Saldo Anterior" no topo da lista (e na impressão/exportação). Só nas telas com `saldoAnterior`. */
+  mostrarSaldoAnterior: boolean;
 };
 
 export function preferenciaPadrao(tela: string): PreferenciaListagem {
@@ -302,10 +307,11 @@ export function preferenciaPadrao(tela: string): PreferenciaListagem {
     destacarPares: true,
     compactar: false,
     destaques: { ...DESTAQUES_PADRAO },
+    mostrarSaldoAnterior: true,
   };
 }
 
-type Gravada = Partial<{ colunas: unknown; ordenacao: unknown; porPagina: unknown; semPaginacao: unknown; destacarPares: unknown; compactar: unknown; destaques: unknown }>;
+type Gravada = Partial<{ colunas: unknown; ordenacao: unknown; porPagina: unknown; semPaginacao: unknown; destacarPares: unknown; compactar: unknown; destaques: unknown; mostrarSaldoAnterior: unknown }>;
 
 /** Confere o que veio do banco (ou da tela): só colunas e campos que existem, fixas sempre visíveis. */
 export function normalizarPreferencia(tela: string, gravada: Gravada | null | undefined): PreferenciaListagem {
@@ -337,6 +343,7 @@ export function normalizarPreferencia(tela: string, gravada: Gravada | null | un
     destacarPares: typeof gravada.destacarPares === "boolean" ? gravada.destacarPares : true,
     compactar: typeof gravada.compactar === "boolean" ? gravada.compactar : false,
     destaques: { hoje: destaque("hoje"), vencidos: destaque("vencidos"), situacao: destaque("situacao") },
+    mostrarSaldoAnterior: gravada.mostrarSaldoAnterior !== false,
   };
 }
 

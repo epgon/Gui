@@ -14,6 +14,18 @@ import type { Novidade } from "./tipos";
  */
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-04-ocultar-saldo-anterior",
+    data: "2026-12-04",
+    tipo: "melhoria",
+    titulo: "Lançamentos: escolha se quer ver o Saldo Anterior",
+    resumo: "Agora dá para esconder a faixa amarela do Saldo Anterior no topo da lista de Lançamentos.",
+    texto: [
+      "Em **Financeiro > Lançamentos**, clique na engrenagem da lista e abra a aba **Outros**. Desligue **Mostrar Saldo Anterior** para tirar a faixa amarela do topo da lista. A escolha fica guardada para os próximos acessos.",
+      "Só a faixa some: o **Saldo Atual**, o **Saldo Previsto** e o **Saldo Acumulado** continuam calculados como antes. Imprimir e exportar seguem a mesma escolha.",
+    ],
+    onde: { rotulo: "Lançamentos", href: "/financeiro/lancamentos" },
+  },
+  {
     id: "2026-12-04-lancamentos-varias-contas",
     data: "2026-12-04",
     tipo: "melhoria",
