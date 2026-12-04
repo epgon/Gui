@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  ArrowUpRight, BadgeDollarSign, Banknote, Bell, CalendarDays, ChartNoAxesCombined, ChevronRight, CircleCheckBig, Clock, CreditCard, FileInput, FolderOpen, FolderTree,
+  ArrowUpRight, BadgeDollarSign, Banknote, Bell, Calculator, CalendarDays, ChartNoAxesCombined, ChevronRight, CircleCheckBig, Clock, CreditCard, FileInput, FolderOpen, FolderTree,
   HandCoins, History, LayoutDashboard, LockKeyhole, PiggyBank, ReceiptText, Scale, Search, Settings, SlidersHorizontal, Sparkles, Tags, ToggleRight, UserRound, Users, Wallet, BarChart3, FileText, type LucideIcon,
 } from "lucide-react";
 import { usePathname } from "next/navigation";
@@ -33,6 +33,7 @@ const ICONE_TELA: Record<string, LucideIcon> = {
   "/financeiro/agenda": CalendarDays,
   "/financeiro/recorrentes": Clock,
   "/financeiro/importacoes": FileInput,
+  "/financeiro/simulador-de-saldo": Calculator,
   "/gestao/orcamentos": PiggyBank,
   "/gestao/dividas": HandCoins,
   "/relatorios/fluxo-de-caixa": BarChart3,

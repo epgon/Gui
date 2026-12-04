@@ -13,7 +13,7 @@ import { lerFiltrosExtrato, mesesDoPeriodo, montarExtrato, rotuloSaldoFinal, typ
 const { lancamento: l, contaFinanceira: conta, categoria, cartaoCredito: cartao } = schema;
 
 /** Categoria das linhas sem categoria própria. */
-function categoriaPadrao(tipo: string, detalhado: boolean): string {
+export function categoriaPadrao(tipo: string, detalhado: boolean): string {
   if (detalhado) return "Detalhado";
   if (tipo === "transferencia_saida" || tipo === "transferencia_entrada") return "Transferência";
   if (tipo === "pagamento_fatura") return "Fatura do cartão";
@@ -21,22 +21,10 @@ function categoriaPadrao(tipo: string, detalhado: boolean): string {
   return "";
 }
 
-/**
- * Extrato de uma conta (ou de todas as que entram nos saldos), como o do banco:
- * - Saldo anterior e realizados pelo que foi pago/recebido (data e valor do pagamento), as mesmas contas do Saldo Atual das contas;
- * - Futuros (vencidos sem pagar, a vencer e recorrentes previstos) vêm da mesma lista de Lançamentos, com a fatura do cartão numa linha só.
- */
-export async function calcularExtrato(sp: ParametrosBusca, hoje: string): Promise<Extrato> {
-  const filtros = lerFiltrosExtrato(sp, hoje);
-  const { de, ate } = filtros;
-  const contas = (await contasDoSaldo(filtros.destino)) ?? [];
+/** Pagos e recebidos das contas no período, pela data e pelo valor do pagamento (o que o Extrato e o Simulador de Saldo mostram). */
+export async function realizadosDoPeriodo(contas: number[], de: string, ate: string): Promise<(LinhaExtrato & { transferenciaId: number | null })[]> {
   const naConta = contas.length ? inArray(l.contaId, contas) : sql`false`;
   const db = getDb();
-
-  // Saldo anterior: o realizado até o dia anterior ao início, somando as contas do escopo.
-  const anteriores = await saldosDasContas(somarDias(de, -1));
-  const saldoAnterior = contas.reduce((s, id) => s + (anteriores.get(id) ?? 0), 0);
-
   const [linhasDb, categorias] = await Promise.all([
     db
       .select({
@@ -46,6 +34,7 @@ export async function calcularExtrato(sp: ParametrosBusca, hoje: string): Promis
         tipo: l.tipo,
         formato: l.formato,
         categoriaId: l.categoriaId,
+        transferenciaId: l.transferenciaId,
         parcelaNumero: l.parcelaNumero,
         parcelaTotal: l.parcelaTotal,
         conta: conta.descricao,
@@ -60,7 +49,7 @@ export async function calcularExtrato(sp: ParametrosBusca, hoje: string): Promis
       .from(categoria),
   ]);
   const arvore = new Map(montarArvore(categorias).map((c) => [c.id, c]));
-  const realizados: LinhaExtrato[] = linhasDb.map((x) => {
+  return linhasDb.map((x) => {
     const cat = x.categoriaId ? arvore.get(x.categoriaId) : undefined;
     return {
       chave: `r${x.id}`,
@@ -69,8 +58,27 @@ export async function calcularExtrato(sp: ParametrosBusca, hoje: string): Promis
       categoria: cat && x.formato !== "detalhado" ? rotuloCategoria(cat) : categoriaPadrao(x.tipo, x.formato === "detalhado"),
       conta: x.conta ?? "",
       valorCentavos: Number(x.valor),
+      transferenciaId: x.transferenciaId,
     };
   });
+}
+
+/**
+ * Extrato de uma conta (ou de todas as que entram nos saldos), como o do banco:
+ * - Saldo anterior e realizados pelo que foi pago/recebido (data e valor do pagamento), as mesmas contas do Saldo Atual das contas;
+ * - Futuros (vencidos sem pagar, a vencer e recorrentes previstos) vêm da mesma lista de Lançamentos, com a fatura do cartão numa linha só.
+ */
+export async function calcularExtrato(sp: ParametrosBusca, hoje: string): Promise<Extrato> {
+  const filtros = lerFiltrosExtrato(sp, hoje);
+  const { de, ate } = filtros;
+  const contas = (await contasDoSaldo(filtros.destino)) ?? [];
+  const db = getDb();
+
+  // Saldo anterior: o realizado até o dia anterior ao início, somando as contas do escopo.
+  const anteriores = await saldosDasContas(somarDias(de, -1));
+  const saldoAnterior = contas.reduce((s, id) => s + (anteriores.get(id) ?? 0), 0);
+
+  const realizados = await realizadosDoPeriodo(contas, de, ate);
 
   // Futuros: a lista de Lançamentos de cada mês do período (mesmo escopo), só o que ainda não foi pago.
   const destinoLista = filtros.destino || SOMENTE_CONTAS;

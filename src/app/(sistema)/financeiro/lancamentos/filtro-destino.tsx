@@ -10,8 +10,9 @@ import { contasDoDestino, destinoDasContas, rotuloDoDestino, SOMENTE_CONTAS, typ
  * Filtro "Conta ou Cartão" da tela de Lançamentos, com cara de texto (como os outros da barra).
  * As contas financeiras podem ser marcadas juntas (ex.: Bradesco e Banco do Brasil) e valem ao clicar em Aplicar;
  * "Todas", "Somente contas" e um cartão valem na hora, sozinhos.
+ * Com `somenteContas` (Simulador de Saldo), só aparecem "Todas" e as contas: "Somente contas" e os cartões saem.
  */
-export function FiltroDestino({ valor, destinos, aoMudar }: { valor: string; destinos: OpcaoDestino[]; aoMudar: (v: string) => void }) {
+export function FiltroDestino({ valor, destinos, aoMudar, somenteContas = false, rotuloTodas = "Todas as contas e cartões" }: { valor: string; destinos: OpcaoDestino[]; aoMudar: (v: string) => void; somenteContas?: boolean; rotuloTodas?: string }) {
   const id = useId();
   const [aberto, setAberto] = useState(false);
   const [marcadas, setMarcadas] = useState<number[]>([]);
@@ -21,8 +22,8 @@ export function FiltroDestino({ valor, destinos, aoMudar }: { valor: string; des
 
   const escolhidas = contasDoDestino(valor);
   const contas = destinos.filter((d) => d.grupo === "Contas" && (d.ativo || escolhidas.includes(Number(d.valor.slice(6)))));
-  const cartoes = destinos.filter((d) => d.grupo === "Cartões" && (d.ativo || d.valor === valor));
-  const texto = rotuloDoDestino(valor, destinos) ?? "Conta ou Cartão";
+  const cartoes = somenteContas ? [] : destinos.filter((d) => d.grupo === "Cartões" && (d.ativo || d.valor === valor));
+  const texto = rotuloDoDestino(valor, destinos) ?? (somenteContas ? rotuloTodas : "Conta ou Cartão");
 
   function posicionar() {
     const r = botao.current?.getBoundingClientRect();
@@ -103,12 +104,14 @@ export function FiltroDestino({ valor, destinos, aoMudar }: { valor: string; des
             <div className="max-h-80 overflow-y-auto py-1">
               <button type="button" className={opcao} onClick={() => escolher("")}>
                 {ponto(!valor)}
-                Todas as contas e cartões
+                {rotuloTodas}
               </button>
-              <button type="button" className={opcao} onClick={() => escolher(SOMENTE_CONTAS)}>
-                {ponto(valor === SOMENTE_CONTAS)}
-                Somente contas financeiras
-              </button>
+              {!somenteContas && (
+                <button type="button" className={opcao} onClick={() => escolher(SOMENTE_CONTAS)}>
+                  {ponto(valor === SOMENTE_CONTAS)}
+                  Somente contas financeiras
+                </button>
+              )}
               {contas.length > 0 && (
                 <fieldset>
                   <legend className={titulo}>Contas Financeiras</legend>
