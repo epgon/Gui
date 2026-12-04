@@ -31,6 +31,7 @@ export async function lerPreferencia(tela: string): Promise<PreferenciaListagem>
     destacarPares: linha.destacarPares,
     compactar: linha.compactar,
     destaques: linha.destaques,
+    mostrarSaldoAnterior: linha.mostrarSaldoAnterior,
   });
   return global ? { ...pref, destacarPares: global.destacarPares, compactar: global.compactar } : pref;
 }

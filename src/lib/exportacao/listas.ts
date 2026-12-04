@@ -26,7 +26,7 @@ const sn = (v: boolean) => (v ? "Sim" : "Não");
 /** Financeiro > Lançamentos: o mês, com os mesmos filtros da tela, as compras das faturas e os saldos. */
 async function lancamentos(sp: ParametrosBusca, hoje: string): Promise<Tabela> {
   const f = lerFiltros(sp, hoje);
-  const [{ linhas, resumo }, opcoes] = await Promise.all([listarLancamentos(f, hoje), carregarOpcoes()]);
+  const [{ linhas, resumo }, opcoes, pref] = await Promise.all([listarLancamentos(f, hoje), carregarOpcoes(), lerPreferencia("lancamentos")]);
   const nome = (lista: { id: number; rotulo: string }[], id: string) => lista.find((x) => String(x.id) === id)?.rotulo ?? "?";
   const filtros = [`Mês: ${mesDe(f.mes).rotulo}`];
   if (f.aba !== "todos") filtros.push(`Aba: ${ABAS[f.aba]}`);
@@ -50,7 +50,8 @@ async function lancamentos(sp: ParametrosBusca, hoje: string): Promise<Tabela> {
     x.valorCentavos,
   ];
   const tabela: LinhaTabela[] = [];
-  if (resumo.saldoAnterior !== null) tabela.push({ celulas: [null, "Saldo Anterior", null, null, null, null, null, resumo.saldoAnterior], estilo: "grupo" });
+  // Segue a tela: com "Mostrar Saldo Anterior" desligado (Configurações da Listagem > Outros), a linha não sai.
+  if (resumo.saldoAnterior !== null && pref.mostrarSaldoAnterior) tabela.push({ celulas: [null, "Saldo Anterior", null, null, null, null, null, resumo.saldoAnterior], estilo: "grupo" });
   for (const x of linhas) {
     tabela.push({ celulas: celulas(x) });
     // Com "Detalhar", as compras da fatura e os itens do detalhado aparecem embaixo.

@@ -141,6 +141,13 @@
       "when": 1796130000000,
       "tag": "0019_categoria_obrigacoes_fiscais",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796421470390,
+      "tag": "0020_saldo_anterior_listagem",
+      "breakpoints": true
     }
   ]
 }

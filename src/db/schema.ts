@@ -118,6 +118,8 @@ export const preferenciaListagem = pgTable("preferencia_listagem", {
   compactar: boolean("compactar").notNull().default(false),
   /** Destaques da lista (hoje, vencidos e situação); só as telas com `destaques` usam. */
   destaques: jsonb("destaques").notNull().default(sql`'{"hoje":true,"vencidos":true,"situacao":true}'::jsonb`),
+  /** Faixa "Saldo Anterior" no topo da lista; só as telas com `saldoAnterior` usam. */
+  mostrarSaldoAnterior: boolean("mostrar_saldo_anterior").notNull().default(true),
 });
 
 /** Feriados (usados no "Apenas dia útil"). Ano vazio = repete todo ano. */
