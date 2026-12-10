@@ -310,6 +310,8 @@ Você só precisa fazer isto uma vez.
 
 > Se você mudar alguma variável depois, publique de novo: *Deployments > ⋯ > Redeploy*.
 
+> Quer um **segundo Gui separado** (ex.: para a empresa, com outro banco)? Veja [docs/segunda-instancia.md](docs/segunda-instancia.md).
+
 ### Se algo der errado
 
 - **A publicação falhou com "DATABASE_URL não foi cadastrada"**: cadastre a variável (passo 2) e faça *Redeploy*.
