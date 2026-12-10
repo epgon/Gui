@@ -251,42 +251,59 @@ export function TelaLancamentos({ linhas, total, pagina, saldos, preferencia, re
               </SeletorTexto>
             </span>
           </div>
-          <div className="flex items-center justify-center gap-3">
-            <SeletorTexto rotulo="Tipo de período" texto={filtros.periodo === "dia" && !temHoje ? "Dia" : MODOS_PERIODO.find((x) => x.valor === filtros.periodo)!.rotulo} valor={filtros.periodo} aoMudar={(v) => trocarModo(v as ModoPeriodo)}>
-              {MODOS_PERIODO.map((x) => (
-                <option key={x.valor} value={x.valor}>
-                  {x.rotulo}
-                </option>
-              ))}
-            </SeletorTexto>
-            <Link href={link({ ...parametrosDoPeriodo(deslocarPeriodo(periodo, -1)), pagina: "" })} onClick={() => setSelecionados([])} aria-label={ROTULO_PASSO[filtros.periodo][0]} title={ROTULO_PASSO[filtros.periodo][0]} className="rounded p-1 text-verde hover:bg-verde-claro">
-              <ChevronLeft className="h-5 w-5" />
-            </Link>
-            {filtros.periodo === "personalizado" ? (
-              <span className="relative">
-                <button type="button" onClick={() => setEditandoPeriodo((e) => !e)} aria-expanded={editandoPeriodo} aria-label="Escolher o período" className="block min-w-36 cursor-pointer text-center text-sm font-semibold text-verde">
-                  {rotuloDoPeriodo(periodo)}
-                </button>
-                {editandoPeriodo && <EscolherPeriodo key={`${periodo.inicio}-${periodo.fim}`} periodo={periodo} aoAplicar={(p) => { setEditandoPeriodo(false); irPara(p); }} aoFechar={() => setEditandoPeriodo(false)} />}
-              </span>
-            ) : (
-              <label className="relative">
-                <span className="block min-w-36 cursor-pointer text-center text-sm font-semibold text-verde">{rotuloDoPeriodo(periodo)}</span>
-                {filtros.periodo === "mes" ? (
-                  <input type="month" value={filtros.mes} onChange={(e) => e.target.value && irPara(periodoEm("mes", `${e.target.value}-01`))} aria-label="Escolher mês" className="absolute inset-0 cursor-pointer opacity-0" />
-                ) : (
-                  <input type="date" value={periodo.inicio} onChange={(e) => e.target.value && irPara(periodoEm(filtros.periodo, e.target.value))} aria-label={filtros.periodo === "dia" ? "Escolher dia" : "Escolher semana"} className="absolute inset-0 cursor-pointer opacity-0" />
-                )}
-              </label>
-            )}
-            <Link href={link({ ...parametrosDoPeriodo(deslocarPeriodo(periodo, 1)), pagina: "" })} onClick={() => setSelecionados([])} aria-label={ROTULO_PASSO[filtros.periodo][1]} title={ROTULO_PASSO[filtros.periodo][1]} className="rounded p-1 text-verde hover:bg-verde-claro">
-              <ChevronRight className="h-5 w-5" />
-            </Link>
-            {!temHoje && filtros.periodo !== "personalizado" && (
-              <Link href={link({ ...parametrosDoPeriodo(periodoEm(filtros.periodo, hoje)), pagina: "" })} className="rounded px-2 py-0.5 text-xs font-semibold text-verde hover:bg-verde-claro">
-                Hoje
+          <div className="flex flex-col items-center gap-1">
+            <div className="flex items-center gap-5" role="tablist" aria-label="Tipo de período">
+              {ABAS_PERIODO.map((x) => {
+                const ativa = filtros.periodo === x.valor;
+                const voltaHoje = ativa && x.valor !== "personalizado" && !temHoje;
+                return (
+                  <button
+                    key={x.valor}
+                    type="button"
+                    role="tab"
+                    aria-selected={ativa}
+                    onClick={() => {
+                      // A aba ativa volta para hoje; no Personalizado, abre as datas.
+                      if (!ativa) trocarModo(x.valor);
+                      else if (voltaHoje) irPara(periodoEm(x.valor, hoje));
+                      else if (x.valor === "personalizado") setEditandoPeriodo(true);
+                    }}
+                    title={voltaHoje ? "Voltar para hoje" : undefined}
+                    className={cn(
+                      "-mb-px border-b-2 px-1 pb-1 text-[11px] font-medium tracking-wider uppercase transition-colors",
+                      ativa ? "border-verde text-gray-800" : "border-transparent text-gray-500 hover:text-verde",
+                    )}
+                  >
+                    {x.rotulo}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex items-center justify-center gap-2">
+              <Link href={link({ ...parametrosDoPeriodo(deslocarPeriodo(periodo, -1)), pagina: "" })} onClick={() => setSelecionados([])} aria-label={ROTULO_PASSO[filtros.periodo][0]} title={ROTULO_PASSO[filtros.periodo][0]} className="rounded-full p-1 text-gray-400 hover:bg-verde-claro hover:text-verde">
+                <ChevronLeft className="h-5 w-5" />
               </Link>
-            )}
+              {filtros.periodo === "personalizado" ? (
+                <span className="relative">
+                  <button type="button" onClick={() => setEditandoPeriodo((e) => !e)} aria-expanded={editandoPeriodo} aria-label="Escolher o período" className={tituloPeriodo}>
+                    {tituloDoPeriodo(periodo)}
+                  </button>
+                  {editandoPeriodo && <EscolherPeriodo key={`${periodo.inicio}-${periodo.fim}`} periodo={periodo} aoAplicar={(p) => { setEditandoPeriodo(false); irPara(p); }} aoFechar={() => setEditandoPeriodo(false)} />}
+                </span>
+              ) : (
+                <label className="relative">
+                  <span className={tituloPeriodo}>{tituloDoPeriodo(periodo)}</span>
+                  {filtros.periodo === "mes" ? (
+                    <input type="month" value={filtros.mes} onChange={(e) => e.target.value && irPara(periodoEm("mes", `${e.target.value}-01`))} aria-label="Escolher mês" className="absolute inset-0 cursor-pointer opacity-0" />
+                  ) : (
+                    <input type="date" value={periodo.inicio} onChange={(e) => e.target.value && irPara(periodoEm(filtros.periodo, e.target.value))} aria-label={filtros.periodo === "dia" ? "Escolher dia" : "Escolher semana"} className="absolute inset-0 cursor-pointer opacity-0" />
+                  )}
+                </label>
+              )}
+              <Link href={link({ ...parametrosDoPeriodo(deslocarPeriodo(periodo, 1)), pagina: "" })} onClick={() => setSelecionados([])} aria-label={ROTULO_PASSO[filtros.periodo][1]} title={ROTULO_PASSO[filtros.periodo][1]} className="rounded-full p-1 text-gray-400 hover:bg-verde-claro hover:text-verde">
+                <ChevronRight className="h-5 w-5" />
+              </Link>
+            </div>
           </div>
           <div className="text-xs text-gray-600 sm:justify-self-end" title="Exibe os itens dos lançamentos detalhados e as compras das faturas">
             <Chave ligada={filtros.detalhar} aoMudar={(v) => ir({ detalhar: v ? "1" : "" })} rotulo="Detalhar" tamanho="p" />
@@ -436,6 +453,14 @@ export function TelaLancamentos({ linhas, total, pagina, saldos, preferencia, re
     </>
   );
 }
+
+/** Abas do período, na ordem do Aivis: Mês, Semana, Hoje e o Personalizado por último. */
+const ABAS_PERIODO = (["mes", "semana", "dia", "personalizado"] as const).map((v) => MODOS_PERIODO.find((x) => x.valor === v)!);
+
+const tituloPeriodo = "block min-w-44 cursor-pointer px-1 text-center text-base font-semibold tracking-wide text-gray-700 hover:text-verde";
+
+/** Título em destaque: "DEZEMBRO 2026"; os outros períodos ficam como estão ("Quinta, 10/12/2026"). */
+const tituloDoPeriodo = (p: Periodo) => (p.modo === "mes" ? rotuloDoPeriodo(p).replace(" de ", " ").toUpperCase() : rotuloDoPeriodo(p));
 
 const ROTULO_PASSO: Record<ModoPeriodo, [string, string]> = {
   dia: ["Dia anterior", "Próximo dia"],

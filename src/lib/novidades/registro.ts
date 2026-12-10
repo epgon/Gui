@@ -14,6 +14,18 @@ import type { Novidade } from "./tipos";
  */
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-10-lancamentos-periodo-abas",
+    data: "2026-12-10",
+    tipo: "melhoria",
+    titulo: "Lançamentos: período com abas Mês, Semana, Hoje e Personalizado",
+    resumo: "O filtro de período no topo da lista de Lançamentos ficou mais limpo: abas Mês, Semana, Hoje e Personalizado, com o período em destaque e setas dos lados.",
+    texto: [
+      "Em **Financeiro > Lançamentos**, o período agora aparece como abas discretas (**Mês**, **Semana**, **Hoje** e **Personalizado**), com um traço verde embaixo da aba escolhida. Logo abaixo fica o período em destaque, como **DEZEMBRO 2026**, com as setas para voltar ou avançar.",
+      "Clique no período para escolher outro mês, semana ou dia. Se você estiver longe de hoje, clique de novo na aba escolhida para voltar ao período atual.",
+    ],
+    onde: { rotulo: "Lançamentos", href: "/financeiro/lancamentos" },
+  },
+  {
     id: "2026-12-10-lancamentos-periodo-e-data",
     data: "2026-12-10",
     tipo: "melhoria",
