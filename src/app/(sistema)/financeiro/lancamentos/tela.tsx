@@ -15,13 +15,12 @@ import { TextoComDestaque } from "@/components/ui/campo";
 import { Chave } from "@/components/ui/chave";
 import { FaixaErro } from "@/components/ui/faixa-erro";
 import { cn } from "@/lib/cn";
+import { DATAS_DO_FILTRO, deslocarPeriodo, MODOS_PERIODO, noPeriodo, parametrosDoPeriodo, periodoEm, rotuloDoPeriodo, type ModoPeriodo, type Periodo } from "@/lib/lancamentos/periodo";
 import { rotuloDoDestino, type Filtros, type LinhaLista, type Opcoes, type Resumo } from "@/lib/lancamentos/tipos";
 import type { PreferenciaListagem } from "@/lib/listagem/telas";
 import { FiltroDestino } from "./filtro-destino";
 import { CabecalhoLinhas, LinhaComFilhos, ValorOculto, visualDe } from "./linhas";
 import { alvoDe, useAcoesLista } from "./use-acoes-lista";
-
-type Mes = { anoMes: string; rotulo: string; anterior: string; seguinte: string; inicio: string; fim: string };
 
 const ABAS: { valor: Filtros["aba"]; rotulo: string; icone: LucideIcon; cor?: string }[] = [
   { valor: "todos", rotulo: "Todos", icone: CalendarDays },
@@ -42,7 +41,7 @@ export const SITUACOES = [
 /** Linhas que podem ser marcadas: lançamentos gravados e recorrentes previstos (não a linha da fatura). */
 export const selecionavel = (l: LinhaLista) => l.id !== null || l.previsto !== null;
 
-export function TelaLancamentos({ linhas, total, pagina, saldos, preferencia, resumo, filtros, opcoes, hoje, mes, caminho, abrirNovo }: {
+export function TelaLancamentos({ linhas, total, pagina, saldos, preferencia, resumo, filtros, opcoes, hoje, caminho, abrirNovo }: {
   /** "despesa", "receita" ou "transferencia": abre o Novo Lançamento ao entrar (vindo da Visão Geral). */
   abrirNovo?: string;
   /** Só as linhas da página. */
@@ -56,7 +55,6 @@ export function TelaLancamentos({ linhas, total, pagina, saldos, preferencia, re
   filtros: Filtros;
   opcoes: Opcoes;
   hoje: string;
-  mes: Mes;
   caminho: string;
 }) {
   const router = useRouter();
@@ -75,8 +73,10 @@ export function TelaLancamentos({ linhas, total, pagina, saldos, preferencia, re
   const [expandidas, setExpandidas] = useState<string[]>([]);
   const [previstoAberto, setPrevistoAberto] = useState(false);
 
+  const periodo: Periodo = { modo: filtros.periodo, inicio: filtros.inicio, fim: filtros.fim };
   const parametros: Record<string, string> = {
-    mes: filtros.mes,
+    ...parametrosDoPeriodo(periodo),
+    considerar: filtros.considerar === "vencimento" ? "" : filtros.considerar,
     aba: filtros.aba === "todos" ? "" : filtros.aba,
     destino: filtros.destino,
     situacao: filtros.situacao,
@@ -100,6 +100,14 @@ export function TelaLancamentos({ linhas, total, pagina, saldos, preferencia, re
   const ir = (mudancas: Record<string, string>) => {
     setSelecionados([]);
     router.push(link(mudancas));
+  };
+  const irPara = (p: Periodo) => ir({ ...parametrosDoPeriodo(p), pagina: "" });
+  const [editandoPeriodo, setEditandoPeriodo] = useState(false);
+  const temHoje = periodo.inicio <= hoje && hoje <= periodo.fim;
+  const trocarModo = (modo: ModoPeriodo) => {
+    // "Hoje" vai para hoje; os outros ficam em volta de hoje (se estiver na tela) ou do início do período atual.
+    if (modo === "personalizado") setEditandoPeriodo(true);
+    irPara(periodoEm(modo, modo === "dia" || temHoje ? hoje : periodo.inicio, periodo));
   };
 
   // Tira o "?novo=" do endereço (a janela já abriu), para não abrir de novo ao recarregar.
@@ -137,9 +145,9 @@ export function TelaLancamentos({ linhas, total, pagina, saldos, preferencia, re
         .
       </>
     ) : filtros.aba === "recorrentes" ? (
-      `Nenhum lançamento recorrente em ${mes.rotulo}${filtros.busca || filtros.situacao || filtros.destino ? " com esses filtros" : ""}. Cadastre em Financeiro > Recorrentes.`
+      `Nenhum lançamento recorrente ${noPeriodo(periodo)}${filtros.busca || filtros.situacao || filtros.destino ? " com esses filtros" : ""}. Cadastre em Financeiro > Recorrentes.`
     ) : (
-      `Nenhum lançamento em ${mes.rotulo}${filtros.busca || filtros.situacao || filtros.aba !== "todos" ? " com esses filtros" : ""}.`
+      `Nenhum lançamento ${noPeriodo(periodo)}${filtros.busca || filtros.situacao || filtros.aba !== "todos" || filtros.considerar !== "vencimento" ? " com esses filtros" : ""}.`
     );
 
   return (
@@ -232,20 +240,50 @@ export function TelaLancamentos({ linhas, total, pagina, saldos, preferencia, re
                 </option>
               ))}
             </SeletorTexto>
+            <span className="inline-flex items-center gap-1 text-xs text-gray-500" title={DATAS_DO_FILTRO.find((x) => x.valor === filtros.considerar)!.dica}>
+              Data:
+              <SeletorTexto rotulo="Filtrar as datas por" texto={DATAS_DO_FILTRO.find((x) => x.valor === filtros.considerar)!.rotulo} valor={filtros.considerar} aoMudar={(v) => ir({ considerar: v === "vencimento" ? "" : v, pagina: "" })}>
+                {DATAS_DO_FILTRO.map((x) => (
+                  <option key={x.valor} value={x.valor}>
+                    {x.rotulo}
+                  </option>
+                ))}
+              </SeletorTexto>
+            </span>
           </div>
-          <div className="flex items-center justify-center gap-5">
-            <Link href={link({ mes: mes.anterior })} onClick={() => setSelecionados([])} aria-label="Mês anterior" className="rounded p-1 text-verde hover:bg-verde-claro">
+          <div className="flex items-center justify-center gap-3">
+            <SeletorTexto rotulo="Tipo de período" texto={filtros.periodo === "dia" && !temHoje ? "Dia" : MODOS_PERIODO.find((x) => x.valor === filtros.periodo)!.rotulo} valor={filtros.periodo} aoMudar={(v) => trocarModo(v as ModoPeriodo)}>
+              {MODOS_PERIODO.map((x) => (
+                <option key={x.valor} value={x.valor}>
+                  {x.rotulo}
+                </option>
+              ))}
+            </SeletorTexto>
+            <Link href={link({ ...parametrosDoPeriodo(deslocarPeriodo(periodo, -1)), pagina: "" })} onClick={() => setSelecionados([])} aria-label={ROTULO_PASSO[filtros.periodo][0]} title={ROTULO_PASSO[filtros.periodo][0]} className="rounded p-1 text-verde hover:bg-verde-claro">
               <ChevronLeft className="h-5 w-5" />
             </Link>
-            <label className="relative">
-              <span className="block min-w-36 cursor-pointer text-center text-sm font-semibold text-verde">{mes.rotulo}</span>
-              <input type="month" value={mes.anoMes} onChange={(e) => e.target.value && ir({ mes: e.target.value })} aria-label="Escolher mês" className="absolute inset-0 cursor-pointer opacity-0" />
-            </label>
-            <Link href={link({ mes: mes.seguinte })} onClick={() => setSelecionados([])} aria-label="Próximo mês" className="rounded p-1 text-verde hover:bg-verde-claro">
+            {filtros.periodo === "personalizado" ? (
+              <span className="relative">
+                <button type="button" onClick={() => setEditandoPeriodo((e) => !e)} aria-expanded={editandoPeriodo} aria-label="Escolher o período" className="block min-w-36 cursor-pointer text-center text-sm font-semibold text-verde">
+                  {rotuloDoPeriodo(periodo)}
+                </button>
+                {editandoPeriodo && <EscolherPeriodo key={`${periodo.inicio}-${periodo.fim}`} periodo={periodo} aoAplicar={(p) => { setEditandoPeriodo(false); irPara(p); }} aoFechar={() => setEditandoPeriodo(false)} />}
+              </span>
+            ) : (
+              <label className="relative">
+                <span className="block min-w-36 cursor-pointer text-center text-sm font-semibold text-verde">{rotuloDoPeriodo(periodo)}</span>
+                {filtros.periodo === "mes" ? (
+                  <input type="month" value={filtros.mes} onChange={(e) => e.target.value && irPara(periodoEm("mes", `${e.target.value}-01`))} aria-label="Escolher mês" className="absolute inset-0 cursor-pointer opacity-0" />
+                ) : (
+                  <input type="date" value={periodo.inicio} onChange={(e) => e.target.value && irPara(periodoEm(filtros.periodo, e.target.value))} aria-label={filtros.periodo === "dia" ? "Escolher dia" : "Escolher semana"} className="absolute inset-0 cursor-pointer opacity-0" />
+                )}
+              </label>
+            )}
+            <Link href={link({ ...parametrosDoPeriodo(deslocarPeriodo(periodo, 1)), pagina: "" })} onClick={() => setSelecionados([])} aria-label={ROTULO_PASSO[filtros.periodo][1]} title={ROTULO_PASSO[filtros.periodo][1]} className="rounded p-1 text-verde hover:bg-verde-claro">
               <ChevronRight className="h-5 w-5" />
             </Link>
-            {mes.anoMes !== hoje.slice(0, 7) && (
-              <Link href={link({ mes: hoje.slice(0, 7) })} className="rounded px-2 py-0.5 text-xs font-semibold text-verde hover:bg-verde-claro">
+            {!temHoje && filtros.periodo !== "personalizado" && (
+              <Link href={link({ ...parametrosDoPeriodo(periodoEm(filtros.periodo, hoje)), pagina: "" })} className="rounded px-2 py-0.5 text-xs font-semibold text-verde hover:bg-verde-claro">
                 Hoje
               </Link>
             )}
@@ -277,7 +315,7 @@ export function TelaLancamentos({ linhas, total, pagina, saldos, preferencia, re
         </div>
 
         {temSaldo && preferencia.mostrarSaldoAnterior && (
-          <div className="flex items-center justify-between gap-3 border-b border-amarelo-borda/60 bg-amarelo px-4 py-2" title="Resultado acumulado até o fim do mês anterior (inclui o que ainda não foi pago).">
+          <div className="flex items-center justify-between gap-3 border-b border-amarelo-borda/60 bg-amarelo px-4 py-2" title={filtros.considerar === "pagamento" ? "O que já foi pago ou recebido antes do início do período." : "Resultado acumulado até o dia anterior ao início do período (inclui o que ainda não foi pago)."}>
             <span className="text-xs text-gray-600">
               Saldo Anterior <em className="ml-1.5 text-gray-500">{escopo}</em>
             </span>
@@ -335,7 +373,7 @@ export function TelaLancamentos({ linhas, total, pagina, saldos, preferencia, re
           </span>
         </div>
         {temSaldo && (
-          <div className="border-t border-amarelo-borda/60 bg-amarelo px-4 py-3" title="Só o que já foi pago ou recebido até o fim deste mês. É o número que deve bater com o extrato do banco.">
+          <div className="border-t border-amarelo-borda/60 bg-amarelo px-4 py-3" title="Só o que já foi pago ou recebido até o fim do período. É o número que deve bater com o extrato do banco.">
             <div className="flex items-center justify-between gap-3">
               <span className="flex items-center gap-2 text-sm text-gray-700">
                 Saldo Atual
@@ -357,7 +395,7 @@ export function TelaLancamentos({ linhas, total, pagina, saldos, preferencia, re
               </span>
             </div>
             {previstoAberto && (
-              <div className="mt-2 flex items-center justify-between gap-3 border-t border-amarelo-borda/60 pt-2" title="Saldo anterior mais todos os lançamentos do mês, pagos ou não.">
+              <div className="mt-2 flex items-center justify-between gap-3 border-t border-amarelo-borda/60 pt-2" title="Saldo anterior mais todos os lançamentos do período, pagos ou não.">
                 <span className="text-xs text-gray-600">Saldo Previsto</span>
                 <ValorOculto centavos={resumo.saldoPrevisto!} ocultar={ocultar} className="text-base font-normal!" />
               </div>
@@ -396,6 +434,51 @@ export function TelaLancamentos({ linhas, total, pagina, saldos, preferencia, re
 
       {acoes.modais}
     </>
+  );
+}
+
+const ROTULO_PASSO: Record<ModoPeriodo, [string, string]> = {
+  dia: ["Dia anterior", "Próximo dia"],
+  semana: ["Semana anterior", "Próxima semana"],
+  mes: ["Mês anterior", "Próximo mês"],
+  personalizado: ["Período anterior", "Próximo período"],
+};
+
+/** Janelinha do Personalizado: data inicial e final. */
+function EscolherPeriodo({ periodo, aoAplicar, aoFechar }: { periodo: Periodo; aoAplicar: (p: Periodo) => void; aoFechar: () => void }) {
+  const [de, setDe] = useState(periodo.inicio);
+  const [ate, setAte] = useState(periodo.fim);
+  const valido = !!de && !!ate && de <= ate;
+  const campo = "h-8 rounded-md border border-borda bg-white px-2 text-sm outline-none focus:border-verde";
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (valido) aoAplicar({ modo: "personalizado", inicio: de, fim: ate });
+      }}
+      onKeyDown={(e) => e.key === "Escape" && aoFechar()}
+      className="absolute top-full left-1/2 z-40 mt-2 w-72 -translate-x-1/2 space-y-3 rounded-md border border-borda bg-white p-3 text-left shadow-lg"
+    >
+      <div className="grid grid-cols-2 gap-2">
+        <label className="space-y-1 text-xs text-gray-600">
+          <span className="block">Data inicial</span>
+          <input type="date" value={de} onChange={(e) => setDe(e.target.value)} required autoFocus className={cn(campo, "w-full")} />
+        </label>
+        <label className="space-y-1 text-xs text-gray-600">
+          <span className="block">Data final</span>
+          <input type="date" value={ate} min={de || undefined} onChange={(e) => setAte(e.target.value)} required className={cn(campo, "w-full")} />
+        </label>
+      </div>
+      {!!de && !!ate && de > ate && <p className="text-xs text-negativo">A data final deve ser igual ou depois da inicial.</p>}
+      <div className="flex justify-end gap-2">
+        <Botao type="button" variante="secundario" className="h-8" onClick={aoFechar}>
+          Cancelar
+        </Botao>
+        <Botao type="submit" className="h-8" disabled={!valido}>
+          Aplicar
+        </Botao>
+      </div>
+    </form>
   );
 }
 

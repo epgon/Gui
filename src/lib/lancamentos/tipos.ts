@@ -1,5 +1,6 @@
 /** Tipos compartilhados entre a tela de Lançamentos (navegador) e o servidor. */
 import type { SituacaoFatura } from "@/lib/cartoes/regras";
+import type { DataDoFiltro, ModoPeriodo } from "./periodo";
 import type { Situacao, TipoLancamento } from "./regras";
 
 export type Aba = "todos" | "receitas" | "despesas" | "transferencias" | "recorrentes";
@@ -27,7 +28,14 @@ export function rotuloDoDestino(destino: string, destinos: OpcaoDestino[]): stri
 }
 
 export type Filtros = {
-  mes: string; // "2026-11"
+  mes: string; // "2026-11" (no Hoje, Semana e Personalizado: o mês do início)
+  /** Hoje (dia), Semana, Mês ou Personalizado ("periodo" da URL; vazio = mês). */
+  periodo: ModoPeriodo;
+  /** O período já resolvido em datas (de "mes", "de" e "ate" da URL). */
+  inicio: string;
+  fim: string;
+  /** Qual data do lançamento o período filtra ("considerar" da URL; vazio = vencimento). */
+  considerar: DataDoFiltro;
   aba: Aba;
   destino: string; // "", "contas" (Somente contas), "conta:3", várias contas "conta:3,conta:5" ou "cartao:2"
   situacao: FiltroSituacao;
