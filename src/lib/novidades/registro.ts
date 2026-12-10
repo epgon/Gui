@@ -14,6 +14,19 @@ import type { Novidade } from "./tipos";
  */
 export const NOVIDADES: Novidade[] = [
   {
+    id: "2026-12-10-lancamentos-periodo-e-data",
+    data: "2026-12-10",
+    tipo: "melhoria",
+    titulo: "Lançamentos: filtro por dia, semana, mês ou período personalizado",
+    resumo: "O mês no topo da lista de Lançamentos virou um filtro de período (Hoje, Semana, Mês ou Personalizado), e dá para filtrar por vencimento, pagamento ou data de referência.",
+    texto: [
+      "Em **Financeiro > Lançamentos**, ao lado do mês no topo da lista, escolha **Hoje**, **Semana**, **Mês** ou **Personalizado**. As setas andam um dia, uma semana ou um mês, conforme a escolha. No **Personalizado**, clique no período para informar a **Data inicial** e a **Data final**; as setas andam o mesmo número de dias. A semana vai de domingo a sábado.",
+      "Ao lado de **Situação**, o novo campo **Data** escolhe qual data o período usa: **Vencimento** (o normal, como sempre foi), **Pagamento** (só o que já foi pago ou recebido, pela data do pagamento) ou **Data de Referência** (quem não tem usa o vencimento).",
+      "O **Saldo Anterior**, os totais, o **Saldo Atual** e o **Saldo Previsto** seguem o período e a data escolhidos. Imprimir e exportar também.",
+    ],
+    onde: { rotulo: "Lançamentos", href: "/financeiro/lancamentos" },
+  },
+  {
     id: "2026-12-04-simulador-de-saldo",
     data: "2026-12-04",
     tipo: "novo",

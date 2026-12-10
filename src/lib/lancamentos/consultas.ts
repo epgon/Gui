@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { contemTexto, parametro, semAcento, type ParametrosBusca } from "@/lib/cadastros/filtros";
 import { descendentes, montarArvore, rotuloCategoria } from "@/lib/categorias";
@@ -7,7 +7,8 @@ import { hojeIso } from "@/lib/datas";
 import { lerValorEmCentavos } from "@/lib/dinheiro";
 import { carregarContexto, pendentes, type Contexto, type Pendente, type Perna } from "@/lib/recorrentes/servidor";
 import { listarFaturas } from "@/lib/cartoes/servidor";
-import { mesDe, situacaoDe, somarDias, valorComSinal, type Situacao } from "./regras";
+import { lerPeriodo, type DataDoFiltro } from "./periodo";
+import { situacaoDe, somarDias, valorComSinal, type Situacao } from "./regras";
 import { valorComSinalSql, valorRealizadoSql } from "./sql";
 import { filtrarAvancado, lerFiltrosAvancados } from "@/lib/listagem/avancado";
 import { CAMPOS_LANCAMENTOS_BASE, LEITORES_LANCAMENTOS } from "./avancado";
@@ -32,8 +33,14 @@ export function lerFiltros(sp: ParametrosBusca, hoje = hojeIso()): Filtros {
   const situacao = parametro(sp, "situacao");
   const destino = parametro(sp, "destino");
   const id = (nome: string) => (/^\d+$/.test(parametro(sp, nome)) ? parametro(sp, nome) : "");
+  const periodo = lerPeriodo({ periodo: parametro(sp, "periodo"), mes, de: parametro(sp, "de"), ate: parametro(sp, "ate") }, hoje);
+  const considerar = parametro(sp, "considerar");
   return {
-    mes: /^\d{4}-(0[1-9]|1[0-2])$/.test(mes) ? mes : hoje.slice(0, 7),
+    mes: periodo.inicio.slice(0, 7),
+    periodo: periodo.modo,
+    inicio: periodo.inicio,
+    fim: periodo.fim,
+    considerar: (considerar === "pagamento" || considerar === "referencia" ? considerar : "vencimento") as DataDoFiltro,
     aba: (["receitas", "despesas", "transferencias", "recorrentes"].includes(aba) ? aba : "todos") as Aba,
     destino: lerDestino(destino),
     situacao: (["nao_realizado", "realizado", "a_vencer", "vencido"].includes(situacao) ? situacao : "") as FiltroSituacao,
@@ -81,10 +88,20 @@ const pagoPor = (ctx: Contexto, cartaoId: number, contas: number[]) => {
   return conta != null && contas.includes(conta);
 };
 
-/** Lista do mês, já com as faturas agrupadas e os totais. */
+/** A data do lançamento que o filtro de período usa (Referência sem data cai no vencimento, como nos relatórios). */
+export function colunaDaData(considerar: DataDoFiltro): SQL {
+  if (considerar === "pagamento") return sql`${l.dataPagamento}`;
+  if (considerar === "referencia") return sql`coalesce(${l.dataReferencia}, ${l.dataVencimento})`;
+  return sql`${l.dataVencimento}`;
+}
+
+/** Lista do período, já com as faturas agrupadas e os totais. */
 export async function listarLancamentos(f: Filtros, hoje = hojeIso()): Promise<{ linhas: LinhaLista[]; resumo: Resumo }> {
   const db = getDb();
-  const mes = mesDe(f.mes);
+  const periodo = { inicio: f.inicio, fim: f.fim };
+  const dataFiltro = colunaDaData(f.considerar);
+  // Pela data de pagamento só entra o que já foi pago: os recorrentes previstos ficam de fora.
+  const porPagamento = f.considerar === "pagamento";
   const cartaoFiltro = f.destino.startsWith("cartao:") ? Number(f.destino.slice(7)) : null;
   // Uma ou mais contas: os lançamentos delas e as compras dos cartões pagos por elas.
   const contasFiltro = f.destino.startsWith("conta:") ? contasDoDestino(f.destino) : null;
@@ -172,7 +189,7 @@ export async function listarLancamentos(f: Filtros, hoje = hojeIso()): Promise<{
     .leftJoin(forma, eq(forma.id, l.formaPagamentoId))
     .leftJoin(divida, eq(divida.id, l.dividaId))
     // Pagamentos de fatura entram na linha "Fatura-Cartão"; sem ela (compras separadas), ficam de fora para não contar duas vezes.
-    .where(and(gte(l.dataVencimento, mes.inicio), lte(l.dataVencimento, mes.fim), escopo, agruparFaturas ? undefined : ne(l.tipo, "pagamento_fatura"), ...filtrosConteudo))
+    .where(and(sql`${dataFiltro} >= ${periodo.inicio}`, sql`${dataFiltro} <= ${periodo.fim}`, escopo, agruparFaturas ? undefined : ne(l.tipo, "pagamento_fatura"), ...filtrosConteudo))
     .orderBy(asc(l.dataVencimento), asc(l.id));
 
   // Categorias (com numeração) e itens dos detalhados.
@@ -308,7 +325,7 @@ export async function listarLancamentos(f: Filtros, hoje = hojeIso()): Promise<{
 
   // Recorrentes previstos (calculados na hora, ainda não gravados).
   const ctx = await carregarContexto(db, hoje);
-  const pendMes = pendentes(ctx, mes.fim, mes.inicio);
+  const pendMes = porPagamento ? [] : pendentes(ctx, periodo.fim, periodo.inicio);
   if (pendMes.length) {
     let previstos = await linhasPrevistas(pendMes, f, { cartaoFiltro, contasFiltro, ctx, arvore, hoje });
     if (somenteContas) previstos = semFiltros ? juntarNasFaturas(previstos, linhas, hoje) : previstos.filter((p) => !p.eCartao);
@@ -334,31 +351,32 @@ export async function listarLancamentos(f: Filtros, hoje = hojeIso()): Promise<{
     // Compras de cartão ainda não pagas entram no previsto (pelas faturas), uma vez só.
     const cartoesDaConta =
       contasFiltro !== null ? cartoesPagosPor(contasFiltro) : isNotNull(l.cartaoId);
-    const [anterior] = await db
-      .select({
-        contas: sql<number>`coalesce(sum(${valorComSinalSql}) filter (where ${naConta}), 0)`,
-        cartoes: sql<number>`coalesce(sum(${valorComSinalSql}) filter (where ${and(cartoesDaConta, isNull(l.dataPagamento))}), 0)`,
-      })
-      .from(l)
-      .where(lt(l.dataVencimento, mes.inicio));
+    // Pela data de pagamento: só o realizado nas contas (a fatura paga já está na conta; nada de cartão em aberto).
+    const somas = porPagamento
+      ? {
+          contas: sql<number>`coalesce(sum(${valorRealizadoSql}) filter (where ${naConta}), 0)`,
+          cartoes: sql<number>`0`,
+        }
+      : {
+          contas: sql<number>`coalesce(sum(${valorComSinalSql}) filter (where ${naConta}), 0)`,
+          cartoes: sql<number>`coalesce(sum(${valorComSinalSql}) filter (where ${and(cartoesDaConta, isNull(l.dataPagamento))}), 0)`,
+        };
+    const [anterior] = await db.select(somas).from(l).where(sql`${dataFiltro} < ${periodo.inicio}`);
     const [atual] = await db
       .select({ total: sql<number>`coalesce(sum(${valorRealizadoSql}), 0)` })
       .from(l)
-      .where(and(naConta, isNotNull(l.dataPagamento), lte(l.dataPagamento, mes.fim)));
-    // Previsto do mês: tudo do mês no escopo, sem os filtros de aba e situação.
+      .where(and(naConta, isNotNull(l.dataPagamento), lte(l.dataPagamento, periodo.fim)));
+    // Previsto do período: tudo do período no escopo, sem os filtros de aba e situação.
     const [doMes] = await db
-      .select({
-        contas: sql<number>`coalesce(sum(${valorComSinalSql}) filter (where ${naConta}), 0)`,
-        cartoes: sql<number>`coalesce(sum(${valorComSinalSql}) filter (where ${and(cartoesDaConta, isNull(l.dataPagamento))}), 0)`,
-      })
+      .select(somas)
       .from(l)
-      .where(and(gte(l.dataVencimento, mes.inicio), lte(l.dataVencimento, mes.fim)));
+      .where(and(sql`${dataFiltro} >= ${periodo.inicio}`, sql`${dataFiltro} <= ${periodo.fim}`));
     // Recorrentes previstos entram no Saldo Anterior e no Saldo Previsto (nunca no Saldo Atual).
     const contasSet = new Set(contas);
     const entraNoSaldo = (p: Perna) =>
       p.contaId !== null ? contasSet.has(p.contaId) : contasFiltro === null || pagoPor(ctx, p.cartaoId!, contasFiltro);
     const somaPrevistos = (lista: Pendente[]) => lista.reduce((s, x) => s + x.pernas.filter(entraNoSaldo).reduce((t, p) => t + p.valorComSinal, 0), 0);
-    saldoAnterior = Number(anterior.contas) + Number(anterior.cartoes) + somaPrevistos(pendentes(ctx, somarDias(mes.inicio, -1)));
+    saldoAnterior = Number(anterior.contas) + Number(anterior.cartoes) + (porPagamento ? 0 : somaPrevistos(pendentes(ctx, somarDias(periodo.inicio, -1))));
     saldoPrevisto = saldoAnterior + Number(doMes.contas) + Number(doMes.cartoes) + somaPrevistos(pendMes);
     saldoAtual = Number(atual.total);
   }

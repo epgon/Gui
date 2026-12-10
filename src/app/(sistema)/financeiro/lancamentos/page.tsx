@@ -6,7 +6,8 @@ import { carregarOpcoes, lerFiltros, listarLancamentos } from "@/lib/lancamentos
 import { camposLancamentos, LEITORES_ORDENACAO_LANCAMENTOS } from "@/lib/lancamentos/avancado";
 import { ordenarPorVarios } from "@/lib/listagem/avancado";
 import { lerPreferencia, paginar } from "@/lib/listagem/servidor";
-import { inicioDoSaldoAcumulado, mesDe, saldosAcumulados } from "@/lib/lancamentos/regras";
+import { parametrosDoPeriodo } from "@/lib/lancamentos/periodo";
+import { inicioDoSaldoAcumulado, saldosAcumulados } from "@/lib/lancamentos/regras";
 import { realizarAutomaticos } from "@/lib/recorrentes/servidor";
 import { TelaLancamentos } from "./tela";
 
@@ -26,14 +27,14 @@ export default async function PaginaLancamentos({ searchParams }: { searchParams
   const saldos = saldosAcumulados(ordenadas, inicioDoSaldoAcumulado(resumo.saldoAnterior, pref.mostrarSaldoAnterior));
   const { linhas, total, pagina } = paginar(ordenadas, Number(parametro(sp, "pagina")) || 1, pref.porPagina, pref.semPaginacao);
   const todas = { valor: "", rotulo: "Todas" };
-  const mantidos = { mes: f.mes, aba: f.aba === "todos" ? "" : f.aba, destino: f.destino, situacao: f.situacao, busca: f.busca, detalhar: f.detalhar ? "1" : "" };
+  const mantidos = { ...parametrosDoPeriodo({ modo: f.periodo, inicio: f.inicio, fim: f.fim }), considerar: f.considerar === "vencimento" ? "" : f.considerar, aba: f.aba === "todos" ? "" : f.aba, destino: f.destino, situacao: f.situacao, busca: f.busca, detalhar: f.detalhar ? "1" : "" };
 
   return (
     <>
       <main className="min-w-0 flex-1">
         <CabecalhoPagina titulo="Lançamentos" trilha="Financeiro" />
         <div className="space-y-4 p-6">
-          <TelaLancamentos linhas={linhas} total={total} pagina={pagina} saldos={saldos} preferencia={pref} resumo={resumo} filtros={f} opcoes={opcoes} hoje={hoje} mes={mesDe(f.mes)} caminho={CAMINHO} abrirNovo={parametro(sp, "novo")} />
+          <TelaLancamentos linhas={linhas} total={total} pagina={pagina} saldos={saldos} preferencia={pref} resumo={resumo} filtros={f} opcoes={opcoes} hoje={hoje} caminho={CAMINHO} abrirNovo={parametro(sp, "novo")} />
         </div>
       </main>
       <PainelFiltros caminho={CAMINHO} avancado={{ campos: camposLancamentos(opcoes), valor: f.avancado }}>
